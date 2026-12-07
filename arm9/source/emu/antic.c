@@ -244,10 +244,10 @@ These are all cases:
 #define GOEOL GO(LINE_C); xpos -= LINE_C; ypos++
 #define OVERSCREEN_LINE xpos += DMAR; GOEOL
 
-int xpos __attribute__((section(".dtcm"))) = 0;
-int xpos_limit __attribute__((section(".dtcm")));
-UBYTE wsync_halt __attribute__((section(".dtcm"))) = FALSE;
-int ypos __attribute__((section(".dtcm"))) = 0;                     /* Line number - lines 8..247 are on screen */
+int xpos            __attribute__((section(".dtcm"))) = 0;
+int xpos_limit      __attribute__((section(".dtcm")));
+UBYTE wsync_halt    __attribute__((section(".dtcm"))) = FALSE;
+int ypos            __attribute__((section(".dtcm"))) = 0;                     /* Line number - lines 8..247 are on screen */
 
 
 /* Timing in first line of modes 2-5
@@ -267,13 +267,13 @@ static UBYTE PENV;
 
 /* Internal ANTIC registers ------------------------------------------------ */
 
-UWORD screenaddr __attribute__((section(".dtcm")));      /* Screen Pointer */
-UBYTE IR __attribute__((section(".dtcm")));              /* Instruction Register */
-UBYTE anticmode __attribute__((section(".dtcm")));       /* Antic mode */
-UBYTE dctr __attribute__((section(".dtcm")));            /* Delta Counter */
-UBYTE lastline __attribute__((section(".dtcm")));        /* dctr limit */
-UBYTE need_dl __attribute__((section(".dtcm")));         /* boolean: fetch DL next line */
-UBYTE vscrol_off __attribute__((section(".dtcm")));      /* boolean: displaying line ending VSC */
+UWORD screenaddr    __attribute__((section(".dtcm")));      /* Screen Pointer */
+UBYTE IR            __attribute__((section(".dtcm")));      /* Instruction Register */
+UBYTE anticmode     __attribute__((section(".dtcm")));      /* Antic mode */
+UBYTE dctr          __attribute__((section(".dtcm")));      /* Delta Counter */
+UBYTE lastline      __attribute__((section(".dtcm")));      /* dctr limit */
+UBYTE need_dl       __attribute__((section(".dtcm")));      /* boolean: fetch DL next line */
+UBYTE vscrol_off    __attribute__((section(".dtcm")));      /* boolean: displaying line ending VSC */
 
 /* Pre-computed values for improved performance ---------------------------- */
 
@@ -443,8 +443,8 @@ UWORD cl_lookup[128] __attribute__((section(".dtcm")));
 #define hires_norm(x)   hires_lookup_n[(x) >> 1]
 #define hires_mask(x)   hires_lookup_m[(x) >> 1]
 
-UWORD hires_lookup_n[128] __attribute__((section(".dtcm")));
-UWORD hires_lookup_m[128] __attribute__((section(".dtcm")));
+UWORD hires_lookup_n[128];
+UWORD hires_lookup_m[128];
 UWORD hires_lookup_l[128] __attribute__((section(".dtcm")));    /* accessed in gtia.c */
 #define hires_lum(x)    hires_lookup_l[(x) >> 1]
 
@@ -747,7 +747,7 @@ void ANTIC_Reset(void) {
     }\
 }
 
-void do_border(int draw_display)
+ITCM_CODE void do_border(int draw_display)
 {
     if (myCart.border_boost) 
     {
@@ -814,7 +814,27 @@ static void do_border_gtia11(void)
     COLOUR_TO_WORD(cl_lookup[C_BAK],COLBK)
 }
 
-static void draw_antic_0(int draw_display)
+#define S4 "stmia %0!, {r0-r3}\n\t"
+#define S16 S4 S4 S4 S4
+
+_Static_assert((RBORDER_END - LBORDER_START) * 2 == 336, "update fill_blank_line");
+
+#define S4  "stmia %0!, {r0-r3}\n\t"      /* one stmia = 16 bytes */
+#define S64 S4 S4 S4 S4                   /* 64 bytes */
+
+static inline __attribute__((always_inline)) void fill_blank_line(UWORD *dst, UWORD col)
+{
+    ULONG *d = (ULONG *) dst;
+    ULONG v = col | ((ULONG) col << 16);
+    asm volatile(
+        "mov r0, %1\n\t" "mov r1, %1\n\t" "mov r2, %1\n\t" "mov r3, %1\n\t"
+        S64 S64 S64 S64 S64 S4            /* 5*64 + 16 = 336 bytes */
+        : "+r"(d)
+        : "r"(v)
+        : "r0", "r1", "r2", "r3", "memory");
+}
+
+ITCM_CODE static void draw_antic_0(int draw_display)
 {
     if (draw_display)
     {
@@ -827,7 +847,9 @@ static void draw_antic_0(int draw_display)
             while (pm_scanline_ptr < &pm_scanline[RBORDER_END]);
         }
         else
-            FILL_VIDEO(ptr, cl_lookup[C_BAK], (RBORDER_END - LBORDER_START) * 2);
+        {
+            fill_blank_line(ptr, cl_lookup[C_BAK]);
+        }
     }
 }
 
@@ -1142,7 +1164,7 @@ static void draw_antic_2_artif(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr
 }
 
 
-ITCM_CODE static void prepare_an_antic_2(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
+static void prepare_an_antic_2(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
 {
     UBYTE *an_ptr = (UBYTE *) t_pm_scanline_ptr + (an_scanline - pm_scanline);
     const UBYTE *chptr;
@@ -1327,7 +1349,36 @@ ITCM_CODE static void draw_antic_4(int nchars, const UBYTE *ANTIC_memptr, UWORD 
     chptr = AnticMainMemLookup((((anticmode == 4 ? dctr : dctr >> 1) ^ chbase_20) & 0xfc07));
 
     ADD_FONT_CYCLES;
-
+    
+    if (!pm_dirty)
+    {
+        if (!draw_display) { do_border(draw_display); return; }
+        if (!((unsigned long) ptr & 2))   /* aligned (no odd HSCROL) */
+        {
+            ULONG tabA[16], tabB[16];     /* tabB = chars with bit 7 set */
+            const ULONG cA[4] = { cl_lookup[C_BAK], cl_lookup[C_PF0],
+                                  cl_lookup[C_PF1], cl_lookup[C_PF2] };
+            const ULONG cB[4] = { cA[0], cA[1], cA[2], cl_lookup[C_PF3] };
+            ULONG *p = (ULONG *) ptr;
+            int n;
+            for (n = 0; n < 16; n++)
+            {
+                tabA[n] = cA[n >> 2] | (cA[n & 3] << 16);
+                tabB[n] = cB[n >> 2] | (cB[n & 3] << 16);
+            }
+            do {
+                UBYTE sd = *ANTIC_memptr++;
+                UBYTE chdata = chptr[(sd & 0x7f) << 3];
+                const ULONG *tab = (sd & 0x80) ? tabB : tabA;
+                p[0] = tab[chdata >> 4];
+                p[1] = tab[chdata & 0xf];
+                p += 2;
+            } while (--nchars);
+            do_border(draw_display);
+            return;
+        }
+    }
+    
     lookup2[0x0f] = lookup2[0x00] = cl_lookup[C_BAK];
     lookup2[0x4f] = lookup2[0x1f] = lookup2[0x13] =
     lookup2[0x40] = lookup2[0x10] = lookup2[0x04] = lookup2[0x01] = cl_lookup[C_PF0];
@@ -1402,7 +1453,7 @@ ITCM_CODE static void draw_antic_4(int nchars, const UBYTE *ANTIC_memptr, UWORD 
     do_border(draw_display);
 }
 
-ITCM_CODE static void prepare_an_antic_4(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
+static void prepare_an_antic_4(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
 {
     UBYTE *an_ptr = (UBYTE *) t_pm_scanline_ptr + (an_scanline - pm_scanline);
     const UBYTE *chptr;
@@ -1521,7 +1572,7 @@ ITCM_CODE static void draw_antic_6(int nchars, const UBYTE *ANTIC_memptr, UWORD 
     do_border(draw_display);
 }
 
-ITCM_CODE static void prepare_an_antic_6(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
+static void prepare_an_antic_6(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
 {
     UBYTE *an_ptr = (UBYTE *) t_pm_scanline_ptr + (an_scanline - pm_scanline);
     const UBYTE *chptr;
@@ -1596,7 +1647,7 @@ ITCM_CODE static void draw_antic_8(int nchars, const UBYTE *ANTIC_memptr, UWORD 
     do_border(draw_display);
 }
 
-ITCM_CODE static void prepare_an_antic_8(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
+static void prepare_an_antic_8(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
 {
     UBYTE *an_ptr = (UBYTE *) t_pm_scanline_ptr + (an_scanline - pm_scanline);
     CHAR_LOOP_BEGIN
@@ -1684,7 +1735,7 @@ static void draw_antic_9_gtia11(int nchars, const UBYTE *ANTIC_memptr, UWORD *pt
     draw_antic_0_gtia11(draw_display);
 }
 
-ITCM_CODE static void draw_antic_a(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
+static void draw_antic_a(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
 {
     lookup2[0x00] = cl_lookup[C_BAK];
     lookup2[0x40] = lookup2[0x10] = cl_lookup[C_PF0];
@@ -1736,7 +1787,7 @@ ITCM_CODE static void draw_antic_a(int nchars, const UBYTE *ANTIC_memptr, UWORD 
     do_border(draw_display);
 }
 
-ITCM_CODE static void prepare_an_antic_a(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
+static void prepare_an_antic_a(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
 {
     UBYTE *an_ptr = (UBYTE *) t_pm_scanline_ptr + (an_scanline - pm_scanline);
     CHAR_LOOP_BEGIN
@@ -1806,8 +1857,31 @@ static void draw_antic_c(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, cons
     do_border(draw_display);
 }
 
-static void draw_antic_e(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
+ITCM_CODE static void draw_antic_e(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
 {
+    if (!pm_dirty)
+    {
+        if (!draw_display) { do_border(draw_display); return; }
+        if (!((unsigned long) ptr & 2))   /* aligned (no odd HSCROL) */
+        {
+            ULONG tab[16];
+            const ULONG col[4] = { cl_lookup[C_BAK], cl_lookup[C_PF0],
+                                   cl_lookup[C_PF1], cl_lookup[C_PF2] };
+            ULONG *p = (ULONG *) ptr;
+            int n;
+            for (n = 0; n < 16; n++)
+                tab[n] = col[n >> 2] | (col[n & 3] << 16);
+            do {
+                UBYTE d = *ANTIC_memptr++;
+                p[0] = tab[d >> 4];
+                p[1] = tab[d & 0xf];
+                p += 2;
+            } while (--nchars);
+            do_border(draw_display);
+            return;
+        }
+    }
+        
     INIT_BACKGROUND_8
     lookup2[0x00] = cl_lookup[C_BAK];
     lookup2[0x40] = lookup2[0x10] = lookup2[0x04] = lookup2[0x01] = cl_lookup[C_PF0];
@@ -1862,7 +1936,7 @@ static void draw_antic_e(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, cons
     do_border(draw_display);
 }
 
-static void prepare_an_antic_e(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
+ITCM_CODE static void prepare_an_antic_e(int nchars, const UBYTE *ANTIC_memptr, const ULONG *t_pm_scanline_ptr)
 {
     UBYTE *an_ptr = (UBYTE *) t_pm_scanline_ptr + (an_scanline - pm_scanline);
     CHAR_LOOP_BEGIN
@@ -1931,6 +2005,7 @@ static void draw_antic_e_gtia10 (int nchars, const UBYTE *ANTIC_memptr, UWORD *p
     prepare_an_antic_e(nchars, ANTIC_memptr, t_pm_scanline_ptr);
     draw_an_gtia10(t_pm_scanline_ptr);
 }
+
 static void draw_antic_e_gtia11 (int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
 {
     prepare_an_antic_e(nchars, ANTIC_memptr, t_pm_scanline_ptr);
@@ -2362,7 +2437,7 @@ inline UWORD ANTIC_GetDLWord(UWORD *paddr)
 
 /* Real ANTIC doesn't fetch beginning bytes in HSC
    nor screen+47 in wide playfield. This function does. */
-static void ANTIC_load(void)
+ITCM_CODE static void ANTIC_load(void)
 {
     UWORD new_screenaddr = screenaddr + chars_read[md];
     if ((screenaddr ^ new_screenaddr) & 0xf000) {

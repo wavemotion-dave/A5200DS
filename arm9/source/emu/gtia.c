@@ -113,9 +113,9 @@ static UBYTE *hposp_ptr[4] __attribute__((section(".dtcm")));
 static UBYTE *hposm_ptr[4] __attribute__((section(".dtcm")));
 static ULONG hposp_mask[4] __attribute__((section(".dtcm")));
 
-static ULONG *grafp_ptr[4] __attribute__((section(".dtcm")));
+static ULONG *grafp_ptr[4]   __attribute__((section(".dtcm")));
 static UBYTE global_sizem[4] __attribute__((section(".dtcm")));
-static UBYTE PM_Width[4] __attribute__((section(".dtcm"))) = {1, 2, 1, 4};
+static UBYTE PM_Width[4]     __attribute__((section(".dtcm"))) = {1, 2, 1, 4};
 
 ULONG *grafp_lookup = (ULONG*)0x068A0000;   // Using 4K here for lookup table... ULONG[4][256]
 
@@ -130,7 +130,7 @@ bit 6 - Missile 2
 bit 7 - Missile 3
 */
 
-UBYTE pm_scanline[ATARI_WIDTH / 2 + 8] __attribute__((section(".dtcm"))); /* there's a byte for every *pair* of pixels */
+UBYTE pm_scanline[ATARI_WIDTH / 2 + 8] __attribute__((section(".dtcm"), aligned(4))); /* there's a byte for every *pair* of pixels */
 UBYTE pm_dirty __attribute__((section(".dtcm"))) = TRUE;
 
 #define C_PM0       0x01
@@ -215,12 +215,32 @@ void GTIA_Initialise(void)
 
 /* Prepare PMG scanline ---------------------------------------------------- */
 
+/* clears ATARI_WIDTH/2 (192) bytes; dst must be 4-byte aligned */
+static inline __attribute__((always_inline)) void pm_clear(UBYTE *dst)
+{
+    ULONG *d = (ULONG *) dst;
+    asm volatile(
+        "mov   r0, #0\n\t"
+        "mov   r1, #0\n\t"
+        "mov   r2, #0\n\t"
+        "mov   r3, #0\n\t"
+        "stmia %0!, {r0-r3}\n\t" "stmia %0!, {r0-r3}\n\t"
+        "stmia %0!, {r0-r3}\n\t" "stmia %0!, {r0-r3}\n\t"
+        "stmia %0!, {r0-r3}\n\t" "stmia %0!, {r0-r3}\n\t"
+        "stmia %0!, {r0-r3}\n\t" "stmia %0!, {r0-r3}\n\t"
+        "stmia %0!, {r0-r3}\n\t" "stmia %0!, {r0-r3}\n\t"
+        "stmia %0!, {r0-r3}\n\t" "stmia %0!, {r0-r3}\n\t"
+        : "+r"(d)
+        :
+        : "r0", "r1", "r2", "r3", "memory");
+}
+
 ITCM_CODE void new_pm_scanline(void)
 {
 /* Clear if necessary */
     if (pm_dirty) 
     {
-        memset(pm_scanline, 0, ATARI_WIDTH / 2);
+        pm_clear(pm_scanline);
         pm_dirty = FALSE;
     }
 
@@ -230,13 +250,15 @@ ITCM_CODE void new_pm_scanline(void)
     ULONG grafp = grafp_ptr[n][GRAFP##n] & hposp_mask[n];   \
     if (grafp) {                                            \
         UBYTE *ptr = hposp_ptr[n];                          \
+        UBYTE coll = 0;                                     \
         pm_dirty = TRUE;                                    \
         do {                                                \
             if (grafp & 1)                                  \
-                P##n##PL_T |= *ptr |= 1 << n;               \
+                coll |= *ptr |= 1 << n;                     \
             ptr++;                                          \
             grafp >>= 1;                                    \
         } while (grafp);                                    \
+        P##n##PL_T |= coll;                                 \
     }                                                       \
 }
 
@@ -276,10 +298,13 @@ ITCM_CODE void new_pm_scanline(void)
     }                                               \
     else if (ptr + j > pm_scanline + ATARI_WIDTH / 2 - 2)   \
         j = pm_scanline + ATARI_WIDTH / 2 - 2 - ptr;        \
-    if (j > 0)                                      \
+    if (j > 0) {                                    \
+        UBYTE coll = 0;                             \
         do                                          \
-            M##n##PL_T |= *ptr++ |= p;              \
+            coll |= *ptr++ |= p;                    \
         while (--j);                                \
+        M##n##PL_T |= coll;                         \
+    }                                               \
 }
 
     if (GRAFM) {
@@ -410,7 +435,7 @@ UBYTE GTIA_GetByte(UWORD addr)
 }
 
 #define UPDATE_PM_CYCLE_EXACT {}
-void GTIA_PutByte(UWORD addr, UBYTE byte)
+ITCM_CODE void GTIA_PutByte(UWORD addr, UBYTE byte)
 {
     UWORD cword;
     UWORD cword2;

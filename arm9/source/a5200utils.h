@@ -9,6 +9,9 @@
 
 extern unsigned short int etatEmu;
 
+#define MAX_FILES      1024
+#define MAX_FILE_LEN   160
+
 typedef enum {
   EMUARM7_INIT_SND = 0x123C,
   EMUARM7_STOP_SND = 0x123D,
@@ -16,7 +19,7 @@ typedef enum {
 } FifoMesType;
 
 typedef struct FICtoLoad {
-  char filename[254];
+  char filename[MAX_FILE_LEN];
   u8 directory;
   unsigned int uCrc;
 } FICA5200;

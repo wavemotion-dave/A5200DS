@@ -38,13 +38,12 @@
 
 #define WAITVBL swiWaitForVBlank();swiWaitForVBlank();swiWaitForVBlank();
 
-FICA5200 a5200romlist[1024];  
+FICA5200 a5200romlist[MAX_FILES];  
 unsigned int counta5200=0, countfiles=0, ucFicAct=0;
 int gTotalAtariFrames = 0;
 int bg0, bg1, bg0b, bg1b, bg2, bg3;
 unsigned short int etatEmu;
 int atari_frames=0;        
-u8  bSoundMute __attribute__((section(".dtcm"))) = false;
 u8  unMuteSoon = 0;
 
 char padKey[]   = {AKEY_5200_0,AKEY_5200_1,AKEY_5200_2,AKEY_5200_3,AKEY_5200_4,AKEY_5200_5,AKEY_5200_6,AKEY_5200_7,AKEY_5200_8,AKEY_5200_9,AKEY_5200_HASH,AKEY_5200_ASTERISK};
@@ -59,8 +58,6 @@ unsigned char sound_buffer[16] __attribute__ ((aligned (4))) = {0}; // Never fas
 u16* aptr __attribute__((section(".dtcm"))) = (u16*) ((u32)&sound_buffer[0] + 0xA000000); 
 u16* bptr __attribute__((section(".dtcm"))) = (u16*) ((u32)&sound_buffer[2] + 0xA000000);
 
-unsigned int atari_pal16[256] = {0};
-
 static int last_key_code = 0x00;
 static UWORD keys_dampen = 0;
 char bStarRaiders=0;
@@ -68,7 +65,6 @@ char lcd_swap_counter = 0;
 extern volatile int ds_vblank_count;
 
 u16 myPokeyBufIdx            __attribute__((section(".dtcm"))) = 0;
-u16 sampleExtender[256]      __attribute__((section(".dtcm"))) = {0};
 
 #define MAX_DEBUG 16
 ULONG debug[MAX_DEBUG]={0};
@@ -96,6 +92,19 @@ static void DumpDebugData(void)
 extern unsigned char pokey_buffer[];
 extern u16 pokeyBufIdx;
 
+void SetMute(u8 mute)
+{
+    if (mute)
+    {
+        *aptr = *bptr;
+        irqDisable(IRQ_TIMER2);
+    } 
+    else // Unmute
+    {
+        irqEnable(IRQ_TIMER2);
+    }
+}
+
 void VsoundClear(void)
 {
     extern void PokeyClearBuffer(void);
@@ -106,15 +115,13 @@ void VsoundClear(void)
 
 ITCM_CODE void VsoundHandler(void) 
 {
-  if (bSoundMute) {*aptr = *bptr;}
-  // If there is a fresh sample... 
-  else if (myPokeyBufIdx != pokeyBufIdx)
+  if (myPokeyBufIdx != pokeyBufIdx)
   {
-      *aptr = sampleExtender[pokey_buffer[myPokeyBufIdx]];
+      *aptr = pokey_buffer[myPokeyBufIdx] << 8;
       myPokeyBufIdx = (myPokeyBufIdx+1) & (SNDLENGTH-1);
       if (myPokeyBufIdx != pokeyBufIdx)
       {
-          *bptr = sampleExtender[pokey_buffer[myPokeyBufIdx]];
+          *bptr = pokey_buffer[myPokeyBufIdx] << 8;
           myPokeyBufIdx = (myPokeyBufIdx+1) & (SNDLENGTH-1);
       } else *bptr = *aptr;
   }
@@ -122,11 +129,10 @@ ITCM_CODE void VsoundHandler(void)
 
 ITCM_CODE void VsoundHandlerDSi(void) 
 {
-  if (bSoundMute) {*aptr = *bptr;}
   // If there is a fresh sample... 
-  else if (myPokeyBufIdx != pokeyBufIdx)
+  if (myPokeyBufIdx != pokeyBufIdx)
   {
-      *aptr = *bptr = sampleExtender[pokey_buffer[myPokeyBufIdx]];
+      *aptr = *bptr = pokey_buffer[myPokeyBufIdx] << 8;
       myPokeyBufIdx = (myPokeyBufIdx+1) & (SNDLENGTH-1);
   }
 }
@@ -163,7 +169,7 @@ void FadeToColor(unsigned char ucSens, unsigned short ucBG, unsigned char ucScr,
   unsigned short ucFade;
   unsigned char ucBcl;
 
-  // Fade-out vers le noir
+  // Fade-out (towards black)
   if (ucScr & 0x01) REG_BLDCNT=ucBG;
   if (ucScr & 0x02) REG_BLDCNT_SUB=ucBG;
   if (ucSens == 1) {
@@ -186,9 +192,9 @@ void FadeToColor(unsigned char ucSens, unsigned short ucBG, unsigned char ucScr,
   }
 }
 
-UWORD sIndex __attribute__((section(".dtcm")))= 0;
-UBYTE dampen_slide_y __attribute__((section(".dtcm")))= 0;
-short int screen_slide_y __attribute__((section(".dtcm"))) = 0;
+UWORD sIndex                __attribute__((section(".dtcm"))) = 0;
+UBYTE dampen_slide_y        __attribute__((section(".dtcm"))) = 0;
+short int screen_slide_y    __attribute__((section(".dtcm"))) = 0;
 
 ITCM_CODE void vblankIntr() 
 {
@@ -356,12 +362,12 @@ int load_os(void)
 static u8 bFirstTimeLoad = 1;
 void dsLoadGame(char *filename) 
 {
+    // Initialize the virtual console emulation 
+    dsShowScreenEmu();
+
     // load card game if ok
     if (Atari800_OpenFile(filename, true, 1, true) != AFILE_ERROR) 
     {   
-      // Initialize the virtual console emulation 
-      dsShowScreenEmu();
-        
       INPUT_Initialise();
         
       // Init palette
@@ -370,13 +376,12 @@ void dsLoadGame(char *filename)
         unsigned short g = palette_data[(index * 3) + 1];
         unsigned short b = palette_data[(index * 3) + 2];
         BG_PALETTE[index] = RGB8(r, g, b);
-        atari_pal16[index] = index;
       }
       
       if (bFirstTimeLoad)
       {
           bFirstTimeLoad = 0;
-          bSoundMute = 1;
+          SetMute(1);
           //*aptr = *bptr = 99;
           TIMER2_CR = 0;
           if (isDSiMode())
@@ -398,7 +403,10 @@ void dsLoadGame(char *filename)
       TIMER0_CR=TIMER_ENABLE|TIMER_DIV_1024;
       atari_frames=0;        
     }
-    else dsPrintValue(0,2,0, "UNABLE TO FIND GAME!!");
+    else
+    {
+        dsPrintValue(0,2,0, "UNABLE TO LOAD GAME!!");
+    }
 }
 
 unsigned int dsReadPad(void) {
@@ -965,6 +973,11 @@ void a52FindFiles(void) {
             strcpy(a5200romlist[counta5200].filename,filenametmp);
             counta5200++;countfiles++;
           }
+          if ( (strcasecmp(strrchr(filenametmp, '.'), ".car") == 0) )  {
+            a5200romlist[counta5200].directory = false;
+            strcpy(a5200romlist[counta5200].filename,filenametmp);
+            counta5200++;countfiles++;
+          }
         }
       }
     }
@@ -985,12 +998,6 @@ void a52FindFiles(void) {
 //---------------------------------------------------------------------------------
 void dsInstallSoundEmuFIFO(void) 
 {
-    // We are going to use the 16-bit sound engine so we need to scale up our 8-bit values...
-    for (int i=0; i<256; i++)
-    {
-        sampleExtender[i] = (i << 8);
-    }
-    
     if (isDSiMode())
     {
         aptr = (u16*) ((u32)&sound_buffer[0] + 0xA000000); 
@@ -1074,7 +1081,7 @@ void dsMainLoop(void) {
             
             if (unMuteSoon)
             {
-                if (--unMuteSoon == 0) bSoundMute = false;
+                if (--unMuteSoon == 0) SetMute(0);
             }
 
             // Execute one frame
@@ -1155,7 +1162,7 @@ void dsMainLoop(void) {
                 {
                     if ((iTx>70) && (iTx<185) && (iTy>7) && (iTy<50))  // 72,8 -> 182,42 cartridge slot
                     {
-                      bSoundMute = true;
+                      SetMute(1);
                       // Find files in current directory and show it 
                       a52FindFiles();
                       romSel=dsWaitForRom();
@@ -1164,19 +1171,19 @@ void dsMainLoop(void) {
                           etatEmu=A5200_PLAYINIT; 
                           dsLoadGame(a5200romlist[ucFicAct].filename); 
                           if (full_speed) dsPrintValue(30,0,0,"FS"); else dsPrintValue(30,0,0,"  ");
-                      } else bSoundMute = false;
+                      } else SetMute(0);
                     }
                 }
                 else if (iTy < 130)
                 {
                     if ((iTx>211) && (iTx<250) && (iTy>112) && (iTy<130))  { //quit
-                      bSoundMute = true;                
+                      SetMute(1);
                       soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
                       if (dsWaitOnQuit()) etatEmu=A5200_QUITSTDS;
                       else { unMuteSoon = 5;}
                     }
                     else if ((iTx>160) && (iTx<200) && (iTy>112) && (iTy<130))  { //highscore
-                      bSoundMute = true;
+                      SetMute(1);
                       highscore_display();
                       restore_bottom_screen();
                       unMuteSoon = 5;

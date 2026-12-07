@@ -10,10 +10,10 @@ typedef UBYTE (*rdfunc)(UWORD addr);
 typedef void (*wrfunc)(UWORD addr, UBYTE value);
 
 extern UBYTE memory[65536];
-extern rdfunc readmap[65536];
-extern wrfunc *writemap;
+extern wrfunc writemap[256];
+extern rdfunc readmap[256];
 extern UBYTE *mem_map[16];
-extern UBYTE normal_memory[16];
+extern UBYTE bCartIsBanked;
 
 // This one has to use the mem_map[] table to handle banked carts
 inline UBYTE dGetByte(UWORD addr)
@@ -54,27 +54,14 @@ inline void dCopyToMem(void*from, unsigned int to, unsigned int size)
 
 #define dFillMem(addr1, value, length)  memset(memory + (addr1), value, length)
 
-void ROM_PutByte(UWORD addr, UBYTE byte);
+extern void ROM_PutByte(UWORD addr, UBYTE byte);
+extern uint8_t MEM_GetByte(UWORD addr);
 
-#define GetByte(addr)       ((normal_memory[(addr)>>12]) ? dGetByte(addr) : (readmap[(addr)] ? (*readmap[(addr)])(addr) : dGetByte(addr)))
-#define PutByte(addr,byte)  ((addr & 0xC000) ? ((wrfunc*)0x06860000)[(addr)]((addr), byte) : dPutByte(addr,byte))
-
-#define SetRAM(addr1, addr2) do { \
-        int i; \
-        for (i = (addr1); i <= (addr2); i++) { \
-            readmap[i] = NULL; \
-            writemap[i] = NULL; \
-        } \
-    } while (0)
-#define SetROM(addr1, addr2) do { \
-        int i; \
-        for (i = (addr1); i <= (addr2); i++) { \
-            readmap[i] = NULL; \
-            writemap[i] = ROM_PutByte; \
-        } \
-    } while (0)
+#define GetByte(addr)       (readmap[(addr)>>8]((addr)))
+#define PutByte(addr,byte)  (writemap[(addr)>>8](addr, byte))
 
 void MEMORY_InitialiseMachine(void);
+void MEMORY_SetupMemoryMap(void);
 void MemStateSave(UBYTE SaveVerbose);
 void MemStateRead(UBYTE SaveVerbose);
 #define CopyROM(addr1, addr2, src) memcpy(memory + (addr1), src, (addr2) - (addr1) + 1)
