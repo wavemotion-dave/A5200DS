@@ -171,6 +171,18 @@ inline UWORD zGetWord(UWORD x)
     PC++; \
     DONE
 
+#define BRANCH_FAST(cond) \
+    if (cond) { \
+        int addr = (int) (SBYTE) IMMEDIATE; \
+        addr += GET_PC(); \
+        if ((addr ^ GET_PC()) & 0xff00) xpos++; \
+        SET_PC(addr); \
+        DONE \
+    } \
+    xpos--; \
+    PC++; \
+    DONE_FAST
+
 
 /* 1 extra cycle for X (or Y) index overflow */
 #define NCYCLES_X   if ((UBYTE) addr < X) xpos++
@@ -224,6 +236,7 @@ static UBYTE cycles[256] __attribute__((section(".dtcm"))) =
     3, 5, 2, 8, 4, 4, 6, 6, 2, 4, 2, 7, 4, 4, 7, 7      /* Fx */
 };
 
+/* 6502 emulation routine - slower but better for banked memory */
 void GO_Banked(int limit)
 {
 #include "cpu_inst.h"

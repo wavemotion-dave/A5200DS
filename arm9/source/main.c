@@ -41,6 +41,7 @@ int main(int argc, char **argv)
   // Intro and main screen
   intro_logo();  
   srand(time(NULL));
+  LoadConfig();
   LoadFavorites();
   dsInitScreenMain();
   etatEmu = A5200_MENUINIT;

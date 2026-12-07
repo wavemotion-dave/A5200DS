@@ -49,10 +49,10 @@ u8  unMuteSoon = 0;
 char padKey[]   = {AKEY_5200_0,AKEY_5200_1,AKEY_5200_2,AKEY_5200_3,AKEY_5200_4,AKEY_5200_5,AKEY_5200_6,AKEY_5200_7,AKEY_5200_8,AKEY_5200_9,AKEY_5200_HASH,AKEY_5200_ASTERISK};
 char padKeySR[] = {AKEY_5200_1,AKEY_5200_2,AKEY_5200_3,AKEY_5200_4,AKEY_5200_5,AKEY_5200_6,AKEY_5200_7,AKEY_5200_8,AKEY_5200_9,AKEY_5200_ASTERISK,AKEY_5200_0,AKEY_5200_HASH};
 
-#define  cxBG (myCart.offset_x<<8)
-#define  cyBG (myCart.offset_y<<8)
-#define  xdxBG (((320 / myCart.scale_x) << 8) | (320 % myCart.scale_x))
-#define  ydyBG (((256 / myCart.scale_y) << 8) | (256 % myCart.scale_y))
+#define  cxBG (myConfig.offset_x<<8)
+#define  cyBG (myConfig.offset_y<<8)
+#define  xdxBG (((320 / myConfig.scale_x) << 8) | (320 % myConfig.scale_x))
+#define  ydyBG (((256 / myConfig.scale_y) << 8) | (256 % myConfig.scale_y))
   
 unsigned char sound_buffer[16] __attribute__ ((aligned (4))) = {0}; // Never fast memory as it's shared with ARM7
 u16* aptr __attribute__((section(".dtcm"))) = (u16*) ((u32)&sound_buffer[0] + 0xA000000); 
@@ -74,12 +74,12 @@ static void DumpDebugData(void)
 {
     if (DEBUG_DUMP)
     {
-        static char dbgbuf[33];
-        dsPrintValue(0,0,0, myCart.md5);
-        sprintf(dbgbuf, "Cart.offset_x:   %03d", myCart.offset_x);      dsPrintValue(1,2,0, dbgbuf);
-        sprintf(dbgbuf, "Cart.offset_y:   %03d", myCart.offset_y);      dsPrintValue(1,3,0, dbgbuf);
-        sprintf(dbgbuf, "Cart.scale_x:    %03d", myCart.scale_x);       dsPrintValue(1,4,0, dbgbuf);
-        sprintf(dbgbuf, "Cart.scale_y:    %03d", myCart.scale_y);       dsPrintValue(1,5,0, dbgbuf);
+        char dbgbuf[40];
+        sprintf(dbgbuf, "Cart.crc32:      %08X", myConfig.crc32);         dsPrintValue(1,0,0, dbgbuf);
+        sprintf(dbgbuf, "Cart.offset_x:   %03d", myConfig.offset_x);      dsPrintValue(1,2,0, dbgbuf);
+        sprintf(dbgbuf, "Cart.offset_y:   %03d", myConfig.offset_y);      dsPrintValue(1,3,0, dbgbuf);
+        sprintf(dbgbuf, "Cart.scale_x:    %03d", myConfig.scale_x);       dsPrintValue(1,4,0, dbgbuf);
+        sprintf(dbgbuf, "Cart.scale_y:    %03d", myConfig.scale_y);       dsPrintValue(1,5,0, dbgbuf);
 
         for (int i=0; i<MAX_DEBUG; i++)
         {
@@ -91,13 +91,14 @@ static void DumpDebugData(void)
 
 extern unsigned char pokey_buffer[];
 extern u16 pokeyBufIdx;
+extern void PokeyClearBuffer(void);
 
 void SetMute(u8 mute)
 {
     if (mute)
     {
-        *aptr = *bptr;
         irqDisable(IRQ_TIMER2);
+        *aptr = *bptr;
     } 
     else // Unmute
     {
@@ -107,12 +108,11 @@ void SetMute(u8 mute)
 
 void VsoundClear(void)
 {
-    extern void PokeyClearBuffer(void);
-    
-    PokeyClearBuffer();   
+    PokeyClearBuffer();
     myPokeyBufIdx = pokeyBufIdx = 0;
 }
 
+// For the DS we need to process 2 samples per interrupt for max speed...
 ITCM_CODE void VsoundHandler(void) 
 {
   if (myPokeyBufIdx != pokeyBufIdx)
@@ -866,18 +866,22 @@ unsigned int dsWaitOnMenu(unsigned int actState) {
   int iTx,iTy;
   
   while (!bDone) {
-    // wait for stylus
+    // wait for stylus or button press
     keys_pressed = keysCurrent();
+    
+    // See if we should quit!
+    if ((keys_pressed & KEY_START) && (keys_pressed & KEY_L) && (keys_pressed & KEY_R))
+    {
+      soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
+      bDone=dsWaitOnQuit();
+      if (bDone) uState=A5200_QUITSTDS;
+    }
+    
     if (keys_pressed & KEY_TOUCH) {
       touchPosition touch;
       touchRead(&touch);
       iTx = touch.px;
       iTy = touch.py;
-      if ((iTx>206) && (iTx<250) && (iTy>110) && (iTy<129))  { // 207,111  -> 249,128   quit
-        soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
-        bDone=dsWaitOnQuit();
-        if (bDone) uState=A5200_QUITSTDS;
-      }
       if ((iTx>71) && (iTx<183) && (iTy>7) && (iTy<43)) {     // 72,8 -> 182,42 cartridge slot
         bDone=true; 
         // Find files in current directory and show it 
@@ -1125,12 +1129,34 @@ void dsMainLoop(void) {
             keys_pressed=keysCurrent();
             key_consol = CONSOL_NONE;
             shiftctrl = 0; key_shift = 0;
-            trig0 = ((keys_pressed & KEY_A) || (keys_pressed & KEY_Y)) ? 0 : 1;
+            
+            if ((keys_pressed & KEY_X) && (myConfig.x_function == X_FIRE)) trig0 = 0;
+            else if ((keys_pressed & KEY_Y) && (myConfig.y_function == X_FIRE)) trig0 = 0;
+            else trig0 = (keys_pressed & KEY_A) ? 0 : 1;
+            
+            // Autofire is ON for 4 frames, off for 4 frames
+            if (myConfig.autofire)
+            {
+                if ((trig0 == 0) && (gTotalAtariFrames & 0x4))
+                {
+                    trig0 = 1;
+                }
+            }
+            
             stick0 = STICK_CENTRE;
             stick1 = STICK_CENTRE;
 
             if (keys_pressed & KEY_B) { shiftctrl ^= AKEY_SHFT; key_shift = 1; }
             key_code = shiftctrl ? 0x40 : 0x00;
+
+            // See if we should quit!
+            if ((keys_pressed & KEY_START) && (keys_pressed & KEY_L) && (keys_pressed & KEY_R))
+            {
+              SetMute(1);
+              soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
+              if (dsWaitOnQuit()) etatEmu=A5200_QUITSTDS;
+              else { unMuteSoon = 5;}
+            }
 
             // if touch screen pressed
             if (keys_pressed & KEY_TOUCH) 
@@ -1176,11 +1202,11 @@ void dsMainLoop(void) {
                 }
                 else if (iTy < 130)
                 {
-                    if ((iTx>211) && (iTx<250) && (iTy>112) && (iTy<130))  { //quit
+                    if ((iTx>211) && (iTx<250) && (iTy>112) && (iTy<130))  { //config
                       SetMute(1);
-                      soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
-                      if (dsWaitOnQuit()) etatEmu=A5200_QUITSTDS;
-                      else { unMuteSoon = 5;}
+                      GameOptions();
+                      restore_bottom_screen();
+                      unMuteSoon = 5;
                     }
                     else if ((iTx>160) && (iTx<200) && (iTy>112) && (iTy<130))  { //highscore
                       SetMute(1);
@@ -1189,17 +1215,17 @@ void dsMainLoop(void) {
                       unMuteSoon = 5;
                     }
                     else if ((iTx>115) && (iTx<150) && (iTy>112) && (iTy<130))  { //pause
-                      if (!keys_touch) soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
+                      if (!keys_touch) soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
                       key_code = AKEY_5200_PAUSE + key_code;
                       keys_touch = 1;
                     }
                     else if ((iTx>64) && (iTx<105) && (iTy>112) && (iTy<130))  { //reset
-                      if (!keys_touch) soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
+                      if (!keys_touch) soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
                       key_code = AKEY_5200_RESET + key_code;
                       keys_touch = 1;
                     }
                     else if ((iTx>8) && (iTx<54) && (iTy>112) && (iTy<130))  { //start
-                      if (!keys_touch) soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
+                      if (!keys_touch) soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
                       key_code = AKEY_5200_START + key_code;
                       keys_touch = 1;
                     }
@@ -1213,7 +1239,7 @@ void dsMainLoop(void) {
                           if (!keys_dampen && (keys_touch==0)) // First time pressed?
                           {
                               keys_touch = 1;
-                              soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
+                              soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
                               if (iTx > 0) iTx--;
                               if (iTy < 169) key_code = padKeySR[0 + (iTx / 42)];
                               else           key_code = padKeySR[6 + (iTx / 42)];
@@ -1239,7 +1265,7 @@ void dsMainLoop(void) {
                           if (!keys_dampen && (keys_touch==0)) // First time pressed?
                           {
                               keys_touch = 1;
-                              soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 22050, 127, 64, false, 0);
+                              soundPlaySample(clickNoQuit_wav, SoundFormat_16Bit, clickNoQuit_wav_size, 44100, 127, 64, false, 0);
                               if (iTx > 0) iTx--;
                               key_code = padKey[iTx / 21] | key_code;
                               last_key_code = key_code;
@@ -1274,11 +1300,15 @@ void dsMainLoop(void) {
                 }
             }
 
-            if ((myCart.control == CTRL_JOY) || (myCart.control == CTRL_SR))
+            if ((myConfig.control == CTRL_JOY) || (myConfig.control == CTRL_SR))
             {
               if (keys_pressed & KEY_X)
               {
-                if (myCart.x_function == X_JUMP) stick0 = STICK_FORWARD;
+                if (myConfig.x_function == X_JUMP) stick0 = STICK_FORWARD;
+              }
+              if (keys_pressed & KEY_Y)
+              {
+                if (myConfig.y_function == X_JUMP) stick0 = STICK_FORWARD;
               }
               if (keys_pressed & KEY_UP) stick0 = STICK_FORWARD;
               if (keys_pressed & KEY_LEFT) stick0 = STICK_LEFT;
@@ -1289,7 +1319,7 @@ void dsMainLoop(void) {
               if ((keys_pressed & KEY_DOWN) && (keys_pressed & KEY_LEFT)) stick0 = STICK_LL;
               if ((keys_pressed & KEY_DOWN) && (keys_pressed & KEY_RIGHT)) stick0 = STICK_LR;
             }
-            else if (myCart.control == CTRL_SWAP)
+            else if (myConfig.control == CTRL_SWAP)
             {
               trig1 = (keys_pressed & KEY_A) ? 0 : 1;
               if (keys_pressed & KEY_UP) stick1 = STICK_FORWARD;
@@ -1301,7 +1331,7 @@ void dsMainLoop(void) {
               if ((keys_pressed & KEY_DOWN) && (keys_pressed & KEY_LEFT)) stick1 = STICK_LL;
               if ((keys_pressed & KEY_DOWN) && (keys_pressed & KEY_RIGHT)) stick1 = STICK_LR;          
             }
-            else if (myCart.control == CTRL_ROBO)
+            else if (myConfig.control == CTRL_ROBO)
             {
               if (keys_pressed & KEY_UP) stick0 = STICK_FORWARD;
               if (keys_pressed & KEY_LEFT) stick0 = STICK_LEFT;
@@ -1320,7 +1350,7 @@ void dsMainLoop(void) {
               if ((keys_pressed & KEY_B) && (keys_pressed & KEY_Y)) stick1 = STICK_LL;
               if ((keys_pressed & KEY_B) && (keys_pressed & KEY_A)) stick1 = STICK_LR;          
             }
-            else if (myCart.control == CTRL_FROG)
+            else if (myConfig.control == CTRL_FROG)
             {
               trig0=0;
               if (keys_pressed & KEY_UP) {stick0 = STICK_FORWARD; trig0=1;}
@@ -1328,7 +1358,7 @@ void dsMainLoop(void) {
               if (keys_pressed & KEY_RIGHT) {stick0 = STICK_RIGHT;trig0=1;}
               if (keys_pressed & KEY_DOWN) {stick0 = STICK_BACK;  trig0=1;}
             }
-            else if (myCart.control == CTRL_QBERT)
+            else if (myConfig.control == CTRL_QBERT)
             {
               if (keys_pressed & KEY_UP) {stick0 = STICK_UR; }
               if (keys_pressed & KEY_LEFT) {stick0 = STICK_UL;}
@@ -1342,15 +1372,15 @@ void dsMainLoop(void) {
 
             if ((gTotalAtariFrames & 3) == 0)  // Every fourth frame...
             {
-                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_UP))   myCart.offset_y++;
-                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_DOWN)) myCart.offset_y--;
-                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_LEFT))  myCart.offset_x++;
-                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_RIGHT)) myCart.offset_x--;
+                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_UP))   myConfig.offset_y++;
+                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_DOWN)) myConfig.offset_y--;
+                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_LEFT))  myConfig.offset_x++;
+                if ((keys_pressed & KEY_R) && (keys_pressed & KEY_RIGHT)) myConfig.offset_x--;
 
-                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_UP))   if (myCart.scale_y < 256) myCart.scale_y++;
-                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_DOWN)) if (myCart.scale_y >= 192) myCart.scale_y--;
-                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_RIGHT))  if (myCart.scale_x < 320) myCart.scale_x++;
-                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_LEFT)) if (myCart.scale_x >= 192) myCart.scale_x--;
+                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_UP))   if (myConfig.scale_y < 256) myConfig.scale_y++;
+                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_DOWN)) if (myConfig.scale_y >= 192) myConfig.scale_y--;
+                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_RIGHT))  if (myConfig.scale_x < 320) myConfig.scale_x++;
+                if ((keys_pressed & KEY_L) && (keys_pressed & KEY_LEFT)) if (myConfig.scale_x >= 192) myConfig.scale_x--;
 
                 if ((keys_pressed & KEY_R) && (keys_pressed & KEY_L))
                 {
@@ -1362,28 +1392,381 @@ void dsMainLoop(void) {
             }            
 
             // Screen shift/slide
-            if (myCart.control != CTRL_ROBO)          
+            if (myConfig.control != CTRL_ROBO)          
             {
                 if (keys_pressed & KEY_X)
                 {
-                    if (myCart.x_function == X_PANUP)
-                    {
-                        screen_slide_y = 12;  dampen_slide_y = 6;
-                    }
-                    else if (myCart.x_function == X_PANDN)
+                    if (myConfig.x_function == X_PANUP)
                     {
                         screen_slide_y = -12;  dampen_slide_y = 6;
                     }
-                    else if (myCart.x_function == X_PAND2)
+                    else if (myConfig.x_function == X_PANDN)
+                    {
+                        screen_slide_y = 12;  dampen_slide_y = 6;
+                    }
+                    if (myConfig.x_function == X_PANU2)
                     {
                         screen_slide_y = -16;  dampen_slide_y = 6;
                     }
+                    else if (myConfig.x_function == X_PAND2)
+                    {
+                        screen_slide_y = 16;  dampen_slide_y = 6;
+                    }
                 }
+
+                if (keys_pressed & KEY_Y)
+                {
+                    if (myConfig.y_function == X_PANUP)
+                    {
+                        screen_slide_y = -12;  dampen_slide_y = 6;
+                    }
+                    else if (myConfig.y_function == X_PANDN)
+                    {
+                        screen_slide_y = 12;  dampen_slide_y = 6;
+                    }
+                    if (myConfig.y_function == X_PANU2)
+                    {
+                        screen_slide_y = -16;  dampen_slide_y = 6;
+                    }
+                    else if (myConfig.y_function == X_PAND2)
+                    {
+                        screen_slide_y = 16;  dampen_slide_y = 6;
+                    }
+                }            
             }
 
             break;
         }
     }
 }
+
+// ----------------------------------------------------------------------
+// Read file twice and ensure we get the same CRC... if not, do it again
+// until we get a clean read. Return the filesize to the caller...
+// ----------------------------------------------------------------------
+u32 ReadFileCarefully(char *filename, u8 *buf, u32 buf_size, u32 buf_offset)
+{
+    u32 crc1 = 0;
+    u32 crc2 = 1;
+    u32 fileSize = 0;
+
+    // --------------------------------------------------------------------------------------------
+    // I've seen some rare issues with reading files from the SD card on a DSi so we're doing
+    // this slow and careful - we will read twice and ensure that we get the same CRC both times.
+    // --------------------------------------------------------------------------------------------
+    do
+    {
+        // Read #1
+        crc1 = 0xFFFFFFFF;
+        FILE* file = fopen(filename, "rb");
+        if (file)
+        {
+            if (buf_offset) fseek(file, buf_offset, SEEK_SET);
+            fileSize = fread(buf, 1, buf_size, file);
+            crc1 = getCRC32(buf, buf_size);
+            fclose(file);
+        }
+
+        // Read #2
+        crc2 = 0xFFFFFFFF;
+        FILE* file2 = fopen(filename, "rb");
+        if (file2)
+        {
+            if (buf_offset) fseek(file2, buf_offset, SEEK_SET);
+            fread(buf, 1, buf_size, file2);
+            crc2 = getCRC32(buf, buf_size);
+            fclose(file2);
+        }
+   } while (crc1 != crc2); // If the file couldn't be read, file_size will be 0 and the CRCs will both be 0xFFFFFFFF
+
+   return fileSize;
+}
+
+struct config_t AllConfigs[MAX_CONFIGS];
+
+// ---------------------------------------------------------------------------
+// Write out the a5200.dat configuration file to capture the settings for
+// each game.  This one file contains global settings ~1000 game settings.
+// ---------------------------------------------------------------------------
+void SaveConfig(bool bShow)
+{
+    FILE *fp;
+    int slot = 0;
+
+    if (bShow) dsPrintValue(6,23,0, (char*)"SAVING CONFIGURATION");
+
+    // Save the global configuration version number...
+    uint16_t config_version = CONFIG_VERSION;
+
+    // Find the slot we should save into...
+    for (slot=0; slot<MAX_CONFIGS; slot++)
+    {
+        if (AllConfigs[slot].crc32 == myConfig.crc32)  // Got a match?!
+        {
+            break;
+        }
+        if (AllConfigs[slot].crc32 == 0x00000000)  // Didn't find it... use a blank slot...
+        {
+            break;
+        }
+    }
+
+    // --------------------------------------------------------------------------
+    // Copy our current game configuration to the main configuration database...
+    // --------------------------------------------------------------------------
+    if (myConfig.crc32 != 0x00000000)
+    {
+        memcpy(&AllConfigs[slot], &myConfig, sizeof(struct config_t));
+    }
+
+    // --------------------------------------------------
+    // Now save the config file out o the SD card...
+    // --------------------------------------------------
+    DIR* dir = opendir("/data");
+    if (dir)
+    {
+        closedir(dir);  // directory exists.
+    }
+    else
+    {
+        mkdir("/data", 0777);   // Doesn't exist - make it...
+    }
+    fp = fopen("/data/a5200.dat", "wb+");
+    if (fp != NULL)
+    {
+        fwrite(&config_version, sizeof(config_version), 1, fp); // Write the global config version
+        fwrite(&AllConfigs, sizeof(AllConfigs), 1, fp);         // Write the array of all configurations
+        fclose(fp);
+    } else dsPrintValue(4,23,0, (char*)"ERROR SAVING CONFIG FILE");
+
+    if (bShow)
+    {
+        WAITVBL;WAITVBL;WAITVBL;WAITVBL;WAITVBL;
+        dsPrintValue(4,23,0, (char*)"                        ");
+    }
+}
+
+void SetDefaultGameConfig(void)
+{
+    myConfig.type           = CART_NONE;
+    myConfig.control        = CTRL_JOY;
+    myConfig.use_analog     = DIGITAL;
+    myConfig.analog_speed   = ANA_NORMAL;
+    myConfig.frame_skip     = (isDSiMode() ? NO_FS : YES_FSL);
+    myConfig.artifacting    = 0;    
+    myConfig.border_boost   = 0;
+    myConfig.x_function     = X_FIRE;
+    myConfig.y_function     = X_FIRE;
+    myConfig.offset_x       = 32;
+    myConfig.offset_y       = 24;
+    myConfig.scale_x        = 256;
+    myConfig.scale_y        = 256;
+    myConfig.digital_min    = MIN_5;
+    myConfig.digital_max    = MAX_220;
+    myConfig.autofire       = 0;
+}
+
+// ----------------------------------------------------------
+// Load configuration into memory where we can use it.
+// The configuration is stored in a5200.dat
+// ----------------------------------------------------------
+void LoadConfig(void)
+{
+    uint16_t config_version = 0;
+
+    if (ReadFileCarefully("/data/a5200.dat", (u8*)&config_version, sizeof(config_version), 0))  // Read Global Config version
+    {
+        ReadFileCarefully("/data/a5200.dat", (u8*)&AllConfigs, sizeof(AllConfigs), sizeof(config_version)); // Read the full game array of configs
+
+        if (config_version != CONFIG_VERSION)
+        {
+            memset(&AllConfigs, 0x00, sizeof(AllConfigs));
+            SaveConfig(FALSE);
+        }
+    }
+    else    // Not found... init the entire database...
+    {
+        memset(&AllConfigs, 0x00, sizeof(AllConfigs));
+        SaveConfig(FALSE);
+    }
+}
+
+// -------------------------------------------------------------------------
+// Try to match our loaded game to a configuration my matching CRCs
+// -------------------------------------------------------------------------
+u8 FindConfig(uint32_t crc32)
+{
+    // -----------------------------------------------------------------
+    // Start with defaults.. if we find a match in our config database
+    // below, we will fill in the config with data read from the file.
+    // -----------------------------------------------------------------
+    SetDefaultGameConfig();
+
+    for (u16 slot=0; slot<MAX_CONFIGS; slot++)
+    {
+        if (AllConfigs[slot].crc32 == crc32)  // Got a match?!
+        {
+            memcpy(&myConfig, &AllConfigs[slot], sizeof(struct config_t));
+            return 1; // Found!
+        }
+    }
+        
+    return 0; // Not found...
+}
+
+// ------------------------------------------------------------------------------
+// Options are handled here... we have a number of things the user can tweak
+// and these options are applied immediately. The user can also save off
+// their option choices for the currently running game into the a5200.dat
+// configuration database. When games are loaded back up, a5200.dat is read
+// to see if we have a match and the user settings can be restored for the game.
+// ------------------------------------------------------------------------------
+struct options_t
+{
+    const char  *label;
+    const char  *option[15];
+    u8          *option_val;
+    u8           option_max;
+};
+
+int option_table = 0;
+char strBuf[40];
+
+const struct options_t Option_Table[1][20] =
+{
+    // Game Specific Configuration
+    {
+        {"CART TYPE",      {"GUESS", "5200 4K", "5200 8K", "5200 16K EE", "5200 16K NS", "5200 32K", "5200 40K", "SUPER 64K", "SUPER 128K", "SUPER 256K", "SUPER 512K"},    &myConfig.type,         11},
+        {"CONTROLLER",     {"NONE", "JOYSTICK P1", "JOYSTICK P2", "FROGGER", "Q-BERT", "ROBOTRON", "STAR RAIDERS"},                                                         &myConfig.control,      6},
+        {"JOY TYPE",       {"DIGITAL", "ANALOG"},                                                                                                                           &myConfig.use_analog,   2},
+        {"ANALOG SPEED",   {"SLOWEST", "SLOWER", "NORMAL", "FAST", "FASTER", "FASTEST"},                                                                                    &myConfig.analog_speed, 6},
+        {"DIGITAL MIN",    {"0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50"},                                                                                &myConfig.digital_min,  11},
+        {"DIGITAL MAX",    {"160", "165", "170", "175", "180", "185", "190", "195", "200", "205", "210", "215", "220", "225", "230"},                                       &myConfig.digital_max,  15},
+        {"FRAMESKIP",      {"NONE", "LIGHT", "HEAVY"},                                                                                                                      &myConfig.frame_skip,   3},
+        {"ARTIFACTING",    {"NONE", "BROWN/BLUE", "BLUE/BROWN", "RED/GREEN", "GREEN/RED"},                                                                                  &myConfig.artifacting,  5},
+        {"X BUTTON",       {"FIRE", "JUMP", "PAN UP 12", "PAN DOWN 12", "PAN UP 16", "PAN DOWN 16"},                                                                        &myConfig.x_function,   6},
+        {"Y BUTTON",       {"FIRE", "JUMP", "PAN UP 12", "PAN DOWN 12", "PAN UP 16", "PAN DOWN 16"},                                                                        &myConfig.y_function,   6},
+        {"AUTOFIRE",       {"OFF", "ON"},                                                                                                                                   &myConfig.autofire,   2},
+        {NULL,             {"",      ""},                                                                                                                                   NULL,                   1},
+    },
+};
+
+
+// ------------------------------------------------------------------
+// Display the current list of options for the user.
+// ------------------------------------------------------------------
+u8 display_options_list(bool bFullDisplay)
+{
+    s16 len=0;
+
+    dsPrintValue(1,21, 0, (char *)"                              ");
+    if (bFullDisplay)
+    {
+        while (true)
+        {
+            sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][len].label, Option_Table[option_table][len].option[*(Option_Table[option_table][len].option_val)]);
+            dsPrintValue(1,6+len, (len==0 ? 1:0), strBuf); len++;
+            if (Option_Table[option_table][len].label == NULL) break;
+        }
+
+        // Blank out rest of the screen... option menus are of different lengths...
+        for (int i=len; i<15; i++)
+        {
+            dsPrintValue(1,6+i, 0, (char *)"                               ");
+        }
+    }
+
+    dsPrintValue(1,22, 0, (char *)" B=EXIT, X=GLOBAL, START=SAVE  ");
+    return len;
+}
+
+
+//*****************************************************************************
+// Change Game Options for the current game
+//*****************************************************************************
+void GameOptions(void)
+{
+    u8 optionHighlighted;
+    u8 idx;
+    bool bDone=false;
+    int keys_pressed;
+    int last_keys_pressed = 999;
+
+    option_table = 0;
+    
+    decompress(bgFileSelTiles, bgGetGfxPtr(bg0b), LZ77Vram);
+    decompress(bgFileSelMap, (void*) bgGetMapPtr(bg0b), LZ77Vram);
+    dmaCopy((void *) bgFileSelPal,(u16*) BG_PALETTE_SUB,256*2);
+    unsigned short dmaVal = *(bgGetMapPtr(bg1b) +31*32);
+    dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
+    swiWaitForVBlank();
+
+    idx=display_options_list(true);
+    optionHighlighted = 0;
+    while (keysCurrent() != 0)
+    {
+        WAITVBL;
+    }
+    while (!bDone)
+    {
+        keys_pressed = keysCurrent();
+        if (keys_pressed != last_keys_pressed)
+        {
+            last_keys_pressed = keys_pressed;
+            if (keysCurrent() & KEY_UP) // Previous option
+            {
+                sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][optionHighlighted].label, Option_Table[option_table][optionHighlighted].option[*(Option_Table[option_table][optionHighlighted].option_val)]);
+                dsPrintValue(1,6+optionHighlighted,0, strBuf);
+                if (optionHighlighted > 0) optionHighlighted--; else optionHighlighted=(idx-1);
+                sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][optionHighlighted].label, Option_Table[option_table][optionHighlighted].option[*(Option_Table[option_table][optionHighlighted].option_val)]);
+                dsPrintValue(1,6+optionHighlighted,1, strBuf);
+            }
+            if (keysCurrent() & KEY_DOWN) // Next option
+            {
+                sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][optionHighlighted].label, Option_Table[option_table][optionHighlighted].option[*(Option_Table[option_table][optionHighlighted].option_val)]);
+                dsPrintValue(1,6+optionHighlighted,0, strBuf);
+                if (optionHighlighted < (idx-1)) optionHighlighted++;  else optionHighlighted=0;
+                sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][optionHighlighted].label, Option_Table[option_table][optionHighlighted].option[*(Option_Table[option_table][optionHighlighted].option_val)]);
+                dsPrintValue(1,6+optionHighlighted,1, strBuf);
+            }
+
+            if (keysCurrent() & KEY_RIGHT)  // Toggle option clockwise
+            {
+                *(Option_Table[option_table][optionHighlighted].option_val) = (*(Option_Table[option_table][optionHighlighted].option_val) + 1) % Option_Table[option_table][optionHighlighted].option_max;
+                sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][optionHighlighted].label, Option_Table[option_table][optionHighlighted].option[*(Option_Table[option_table][optionHighlighted].option_val)]);
+                dsPrintValue(1,6+optionHighlighted,1, strBuf);
+            }
+            if (keysCurrent() & KEY_LEFT)  // Toggle option counterclockwise
+            {
+                if ((*(Option_Table[option_table][optionHighlighted].option_val)) == 0)
+                    *(Option_Table[option_table][optionHighlighted].option_val) = Option_Table[option_table][optionHighlighted].option_max -1;
+                else
+                    *(Option_Table[option_table][optionHighlighted].option_val) = (*(Option_Table[option_table][optionHighlighted].option_val) - 1) % Option_Table[option_table][optionHighlighted].option_max;
+                sprintf(strBuf, " %-12s : %-14s", Option_Table[option_table][optionHighlighted].label, Option_Table[option_table][optionHighlighted].option[*(Option_Table[option_table][optionHighlighted].option_val)]);
+                dsPrintValue(1,6+optionHighlighted,1, strBuf);
+            }
+            if (keysCurrent() & KEY_START)  // Save Options
+            {
+                SaveConfig(TRUE);
+            }
+            if ((keysCurrent() & KEY_B) || (keysCurrent() & KEY_A))  // Exit options
+            {
+                option_table = 0;   // Reset for next time
+                break;
+            }
+        }
+        swiWaitForVBlank();
+    }
+
+    // Give a third of a second time delay...
+    for (int i=0; i<20; i++)
+    {
+        swiWaitForVBlank();
+    }
+
+    return;
+}
+
+
 
 void _putchar(char character) {};   // Not used but needed to link printf()

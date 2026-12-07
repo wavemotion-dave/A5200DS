@@ -9,7 +9,6 @@
 #define ANA_FASTER  4
 #define ANA_FASTEST 5
 
-
 /* key_code values */
 #define AKEY_NONE -1
 
@@ -62,57 +61,10 @@ extern int key_consol;	/* Start, Select and Option keys */
 #define	STICK_FORWARD	0x0e
 #define	STICK_UR		0x06
 
-/* joy_autofire values */
-#define AUTOFIRE_OFF	0
-#define AUTOFIRE_FIRE	1	/* Fire dependent */
-#define AUTOFIRE_CONT	2	/* Continuous */
-
-extern int joy_autofire[4];		/* autofire mode for each Atari port */
-
-extern int joy_block_opposite_directions;	/* can't move joystick left
-											   and right simultaneously */
-
-extern int joy_multijoy;	/* emulate MultiJoy4 interface */
-
-/* 5200 joysticks values */
-extern int joy_5200_min;
-extern int joy_5200_center;
-extern int joy_5200_max;
-
-/* Mouse --------------------------------------------------------------- */
-
-/* mouse_mode values */
-#define MOUSE_OFF		0
-#define MOUSE_PAD		1	/* Paddles */
-#define MOUSE_TOUCH		2	/* Atari touch tablet */
-#define MOUSE_KOALA		3	/* Koala pad */
-#define MOUSE_PEN		4	/* Light pen */
-#define MOUSE_GUN		5	/* Light gun */
-#define MOUSE_AMIGA		6	/* Amiga mouse */
-#define MOUSE_ST		7	/* Atari ST mouse */
-#define MOUSE_TRAK		8	/* Atari CX22 Trak-Ball */
-#define MOUSE_JOY		9	/* Joystick */
-
-extern int mouse_mode;			/* device emulated with mouse */
-extern int mouse_port;			/* Atari port, to which the emulated device is attached */
-extern int mouse_delta_x;		/* x motion since last frame */
-extern int mouse_delta_y;		/* y motion since last frame */
-extern int mouse_buttons;		/* buttons (b0=1: first button pressed, b1=1: 2nd pressed, etc. */
-extern int mouse_speed;			/* how fast the mouse pointer moves */
-extern int mouse_pot_min;		/* min. value of POKEY's POT register */
-extern int mouse_pot_max;		/* max. value of POKEY's POT register */
-extern int mouse_pen_ofs_h;		/* light pen/gun horizontal offset (for calibration) */
-extern int mouse_pen_ofs_v;		/* light pen/gun vertical offset (for calibration) */
-extern int mouse_joy_inertia;	/* how long the mouse pointer can move (time in Atari frames)
-								   after a fast motion of mouse */
-
 /* Functions ----------------------------------------------------------- */
 
 void INPUT_Initialise(void);
 void INPUT_Frame(void);
 void INPUT_Scanline(void);
-void INPUT_SelectMultiJoy(int no);
-void INPUT_CenterMousePointer(void);
-void INPUT_DrawMousePointer(void);
 
 #endif /* __A5200_INPUT_H_ */

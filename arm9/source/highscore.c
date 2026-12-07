@@ -10,8 +10,8 @@
 #include "bgBottom.h"
 #include "printf.h"
 
-#define MAX_HS_GAMES    500
-#define HS_VERSION      0x0001
+#define MAX_HS_GAMES    365         // Fits in 64K which is all we want to use here... plenty...
+#define HS_VERSION      0x0002
 
 #define HS_OPT_SORTMASK  0x0003
 #define HS_OPT_SORTLOW   0x0001
@@ -24,7 +24,7 @@ struct score_t
 {
     char    initials[4];
     char    score[7];
-    char    reserved[5];
+    char    reserved[1];
     uint16  year;
     uint8   month;
     uint8   day;
@@ -32,8 +32,8 @@ struct score_t
 
 struct highscore_t
 {
-    char    md5sum[33];
-    char    notes[21];
+    uint32  crc32;
+    char    notes[12];
     uint16  options;
     struct score_t scores[10];
 };
@@ -92,7 +92,7 @@ void highscore_init(void)
         
         for (int i=0; i<MAX_HS_GAMES; i++)
         {
-            strcpy(highscores.highscore_table[i].md5sum, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+            highscores.highscore_table[i].crc32 = 0x00000000;
             strcpy(highscores.highscore_table[i].notes, "                    ");
             highscores.highscore_table[i].options = 0x0000;
             for (int j=0; j<10; j++)
@@ -139,7 +139,6 @@ void highscore_save(void)
 
 struct score_t score_entry;
 char hs_line[33];
-char md5[33];
 
 void highscore_showoptions(uint16 options)
 {
@@ -280,7 +279,7 @@ void highscore_entry(short foundIdx)
         {
             strcpy(highscores.last_initials, score_entry.initials);
             memcpy(&highscores.highscore_table[foundIdx].scores[9], &score_entry, sizeof(score_entry));
-            strcpy(highscores.highscore_table[foundIdx].md5sum, md5);                    
+            highscores.highscore_table[foundIdx].crc32 = myConfig.crc32;
             highscore_sort(foundIdx);
             highscore_save();
             bEntryDone=1;
@@ -385,7 +384,7 @@ void highscore_entry(short foundIdx)
     show_scores(foundIdx, true);
 }
 
-void highscore_options(short foundIdx, char *md5)
+void highscore_options(short foundIdx)
 {
     uint16 options = 0x0000;
     static char notes[21];
@@ -412,7 +411,7 @@ void highscore_options(short foundIdx, char *md5)
         {
             strcpy(highscores.highscore_table[foundIdx].notes, notes);
             highscores.highscore_table[foundIdx].options = options;
-            strcpy(highscores.highscore_table[foundIdx].md5sum, md5);
+            highscores.highscore_table[foundIdx].crc32 = myConfig.crc32;
             highscore_sort(foundIdx);
             highscore_save();
             bEntryDone=1;
@@ -422,7 +421,7 @@ void highscore_options(short foundIdx, char *md5)
         {
             if ((keysCurrent() & KEY_RIGHT) || (keysCurrent() & KEY_A))
             {
-                if (entry_idx < 19) entry_idx++; 
+                if (entry_idx < 11) entry_idx++; 
                 blink=25;
                 dampen=15;
             }
@@ -487,7 +486,7 @@ void highscore_options(short foundIdx, char *md5)
             // Clear the entire game of scores... 
             if ((keysCurrent() & KEY_L) && (keysCurrent() & KEY_R))
             {
-                strcpy(highscores.highscore_table[foundIdx].md5sum, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+                highscores.highscore_table[foundIdx].crc32 = 0x00000000;
                 highscores.highscore_table[foundIdx].options = 0x0000;
                 strcpy(highscores.highscore_table[foundIdx].notes, "                    ");
                 strcpy(notes, "                    ");                
@@ -533,21 +532,20 @@ void highscore_display(void)
     dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
     swiWaitForVBlank();
 
-    // ---------------------------------------------------------------------------------
-    // Get the current CART md5 so we can search for it in our High Score database...
-    // ---------------------------------------------------------------------------------
-    strcpy(md5, myCart.md5);
+    // -------------------------------------------------------------
+    // Search for the current cart CRC32 in our high score array...
+    // -------------------------------------------------------------
     for (int i=0; i<MAX_HS_GAMES; i++)
     {
         if (firstBlank == -1)
         {
-            if (strcmp("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", highscores.highscore_table[i].md5sum) == 0)
+            if (highscores.highscore_table[i].crc32 == 0)
             {
                 firstBlank = i;
             }
         }
 
-        if (strcmp(md5, highscores.highscore_table[i].md5sum) == 0)
+        if (highscores.highscore_table[i].crc32 == myConfig.crc32)
         {
             foundIdx = i;
             break;
@@ -566,7 +564,7 @@ void highscore_display(void)
         if (keysCurrent() & KEY_A) bDone=1;
         if (keysCurrent() & KEY_B) bDone=1;
         if (keysCurrent() & KEY_X) highscore_entry(foundIdx);
-        if (keysCurrent() & KEY_Y) highscore_options(foundIdx, md5);
+        if (keysCurrent() & KEY_Y) highscore_options(foundIdx);
     }    
 }
 

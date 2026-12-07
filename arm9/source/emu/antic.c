@@ -749,9 +749,9 @@ void ANTIC_Reset(void) {
 
 ITCM_CODE void do_border(int draw_display)
 {
-    if (myCart.border_boost) 
+    if (myConfig.border_boost) 
     {
-        draw_display = !(gTotalAtariFrames & 0x0F);
+        draw_display = !(gTotalAtariFrames & 0x07);
     }
     
     if (draw_display)
@@ -813,9 +813,6 @@ static void do_border_gtia11(void)
     COLOUR_TO_WORD(cl_lookup[C_PF3],COLPF3)
     COLOUR_TO_WORD(cl_lookup[C_BAK],COLBK)
 }
-
-#define S4 "stmia %0!, {r0-r3}\n\t"
-#define S16 S4 S4 S4 S4
 
 _Static_assert((RBORDER_END - LBORDER_START) * 2 == 336, "update fill_blank_line");
 
@@ -1077,7 +1074,7 @@ static void draw_an_gtia11(const ULONG *t_pm_scanline_ptr)
         chdata ^= chptr[(screendata & 0x7f) << 3];
 
 
-ITCM_CODE static void draw_antic_2(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
+static void draw_antic_2(int nchars, const UBYTE *ANTIC_memptr, UWORD *ptr, const ULONG *t_pm_scanline_ptr, int draw_display)
 {
     INIT_BACKGROUND_6
     INIT_ANTIC_2
@@ -2341,7 +2338,7 @@ void ANTIC_UpdateArtifacting(void)
     UBYTE q;
     UBYTE art_white;
 
-    if (myCart.artifacting == 0) {
+    if (myConfig.artifacting == 0) {
         draw_antic_table[0][2] = draw_antic_table[0][3] = draw_antic_2;
         draw_antic_table[0][0xf] = draw_antic_f;
         return;
@@ -2350,7 +2347,7 @@ void ANTIC_UpdateArtifacting(void)
     draw_antic_table[0][2] = draw_antic_table[0][3] = draw_antic_2_artif;
     draw_antic_table[0][0xf] = draw_antic_f_artif;
 
-    art_colours = (myCart.artifacting <= 4 ? art_colour_table[myCart.artifacting - 1] : art_colour_table[2]);
+    art_colours = (myConfig.artifacting <= 4 ? art_colour_table[myConfig.artifacting - 1] : art_colour_table[2]);
 
     art_reverse_colpf1_save = art_normal_colpf1_save = cl_lookup[C_PF1] & 0x0f0f;
     art_reverse_colpf2_save = art_normal_colpf2_save = cl_lookup[C_PF2];
@@ -2608,16 +2605,7 @@ ITCM_CODE void ANTIC_Frame(int draw_display)
             if (anticmode <= 5) /* extra cycles in font modes */
                 xpos -= extra_cycles[md];
         }
-        
-        // With border boost, we take extreme measures and stop drawing early to gain speed
-        if (myCart.border_boost)
-        {
-            if (ypos >= (ATARI_HEIGHT - 16 + 8))
-            {
-                draw_display = 0;
-            }
-        }
-        
+       
         draw_antic_ptr(chars_displayed[md], ANTIC_memory + ANTIC_margin + ch_offset[md], scrn_ptr + x_min[md], (ULONG *) &pm_scanline[x_min[md]], draw_display);
 
         GOEOL;

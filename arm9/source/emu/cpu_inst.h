@@ -1,6 +1,7 @@
 
 #define OPCODE_ALIAS(code)  opcode_##code:
 #define DONE                goto next;
+#define DONE_FAST           { if (xpos >= xpos_limit_local) goto finish; insn = GET_CODE_BYTE(); xpos += cycles[insn]; goto *opcode[insn]; }
     static const void *opcode[256] __attribute__((section(".dtcm"))) =
     {
         &&opcode_00, &&opcode_01, &&opcode_02, &&opcode_03,
@@ -314,7 +315,7 @@ next:
             PHW(retaddr);
         }
         SET_PC(OP_WORD);
-        DONE
+        DONE_FAST
 
     OPCODE(21)              /* AND (ab,x) */
         INDIRECT_X;
@@ -645,7 +646,7 @@ next:
     OPCODE(60)              /* RTS */
         data = PL;
         SET_PC((PL << 8) + data + 1);
-        DONE
+        DONE_FAST
 
     OPCODE(61)              /* ADC (ab,x) */
         INDIRECT_X;
@@ -861,7 +862,7 @@ next:
     OPCODE(85)              /* STA ab */
         ZPAGE;
         dPutByte(addr, A);
-        DONE
+        DONE_FAST
 
     OPCODE(86)              /* STX ab */
         ZPAGE;
@@ -915,7 +916,7 @@ next:
     OPCODE(91)              /* STA (ab),y */
         INDIRECT_Y;
         PutByte(addr, A);
-        DONE
+        DONE_FAST
 
     OPCODE(93)              /* SHA (ab),y [unofficial, UNSTABLE - Store A AND X AND (H+1) ?] (Fox) */
         /* It seems previous memory value is important - also in 9f */
@@ -1026,7 +1027,7 @@ next:
     OPCODE(a5)              /* LDA ab */
         ZPAGE;
         LDA(zGetByte(addr));
-        DONE
+        DONE_FAST
 
     OPCODE(a6)              /* LDX ab */
         ZPAGE;
@@ -1044,7 +1045,7 @@ next:
 
     OPCODE(a9)              /* LDA #ab */
         LDA(IMMEDIATE);
-        DONE
+        DONE_FAST
 
     OPCODE(aa)              /* TAX */
         Z = N = X = A;
@@ -1075,13 +1076,13 @@ next:
         DONE
 
     OPCODE(b0)              /* BCS */
-        BRANCH(C)
+        BRANCH_FAST(C)
 
     OPCODE(b1)              /* LDA (ab),y */
         INDIRECT_Y;
         NCYCLES_Y;
         LDA(GetByte(addr));
-        DONE
+        DONE_FAST
 
     OPCODE(b3)              /* LAX (ab),y [unofficial] */
         INDIRECT_Y;
@@ -1151,7 +1152,7 @@ next:
         ABSOLUTE_X;
         NCYCLES_X;
         LDA(GetByte(addr));
-        DONE
+        DONE_FAST
 
     OPCODE(be)              /* LDX abcd,y */
         ABSOLUTE_Y;
@@ -1219,7 +1220,7 @@ next:
 
     OPCODE(ca)              /* DEX */
         Z = N = --X;
-        DONE
+        DONE_FAST
 
     OPCODE(cb)              /* SBX #ab [unofficial - store ((A AND X) - Mem) in X] (Fox) */
         X &= A;
@@ -1251,7 +1252,7 @@ next:
         goto dcm;
 
     OPCODE(d0)              /* BNE */
-        BRANCH(Z)
+        BRANCH_FAST(Z)
 
     OPCODE(d1)              /* CMP (ab),y */
         INDIRECT_Y;
@@ -1582,5 +1583,6 @@ next:
         }
         DONE
     }
+finish:    
     UPDATE_GLOBAL_REGS;
     

@@ -50,5 +50,9 @@ extern void dsInstallSoundEmuFIFO(void);
 extern void dsMainLoop(void);
 extern int a52Filescmp (const void *c1, const void *c2);
 extern void a52FindFiles(void);
+extern u32 getCRC32(u8 *buf, int size);
+extern void GameOptions(void);
+extern void LoadConfig(void);
+extern u8 FindConfig(uint32_t crc32);
 
 #endif

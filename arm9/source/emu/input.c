@@ -44,9 +44,7 @@ int key_code = AKEY_NONE;
 int key_shift = 0;
 int key_consol = CONSOL_NONE;
 
-#define joy_5200_min    6
 #define joy_5200_center 114
-#define joy_5200_max    220
 
 static UBYTE STICK[4], OLDSTICK[4];
 static UBYTE TRIG_input[4] = {0,0,0,0};
@@ -74,6 +72,9 @@ UBYTE anlaog_speed_map[6][2] =
     {3,4}
 };
 
+UBYTE DIGITAL_MIN[] = {3, 6, 10, 15, 20, 25, 30, 35, 40, 45, 50}; // 3/6 to avoid underflow...
+UBYTE DIGITAL_MAX[] = {160, 165, 170, 175, 180, 185, 190, 195, 200, 205, 210, 215, 220, 225, 230};
+
 void INPUT_Frame(void) 
 {
     static UWORD input_frame=0;
@@ -87,7 +88,7 @@ void INPUT_Frame(void)
     input_frame++;
     
     // Make sure we are reading the port we are emulating
-    if (consol_port == (myCart.control == CTRL_SWAP ? 1:0))
+    if (consol_port == (myConfig.control == CTRL_SWAP ? 1:0))
     {    
         /* In Atari 5200 joystick there's a second fire button, which acts
            like the Shift key in 800/XL/XE (bit 3 in SKSTAT) and generates IRQ
@@ -141,7 +142,7 @@ void INPUT_Frame(void)
                 key_code &= ~0x20;
             }
 
-            if (myCart.keys_debounced)
+            if (myConfig.keys_debounced)
                 bit5_5200 = !bit5_5200;
             else 
                 bit5_5200 = 0;
@@ -218,53 +219,61 @@ void INPUT_Frame(void)
     {
       if ((STICK[i] & (STICK_CENTRE ^ STICK_LEFT)) == 0) 
       {          
-        if (myCart.use_analog) 
+        if (myConfig.use_analog) 
         {
-          if (PCPOT_input[2 * i] >myCart.digital_min) PCPOT_input[2 * i] -= anlaog_speed_map[myCart.analog_speed][input_frame & 1];
-          if (PCPOT_input[2 * i] <=myCart.digital_min) PCPOT_input[2 * i]= myCart.digital_min; 
+          if (PCPOT_input[2 * i] > DIGITAL_MIN[myConfig.digital_min]) PCPOT_input[2 * i] -= anlaog_speed_map[myConfig.analog_speed][input_frame & 1];
+          if (PCPOT_input[2 * i] <= DIGITAL_MIN[myConfig.digital_min]) PCPOT_input[2 * i] = DIGITAL_MIN[myConfig.digital_min];
         }
         else
-          PCPOT_input[2 * i]= myCart.digital_min; 
+        {
+          PCPOT_input[2 * i] = DIGITAL_MIN[myConfig.digital_min]; 
+        }
       }
       else if ((STICK[i] & (STICK_CENTRE ^ STICK_RIGHT)) == 0) 
       {
-        if (myCart.use_analog) 
+        if (myConfig.use_analog) 
         {
-          if (PCPOT_input[2 * i] <myCart.digital_max) PCPOT_input[2 * i] += anlaog_speed_map[myCart.analog_speed][input_frame & 1];
-          if (PCPOT_input[2 * i] >=myCart.digital_max) PCPOT_input[2 * i]= myCart.digital_max; 
+          if (PCPOT_input[2 * i] < DIGITAL_MAX[myConfig.digital_max]) PCPOT_input[2 * i] += anlaog_speed_map[myConfig.analog_speed][input_frame & 1];
+          if (PCPOT_input[2 * i] >= DIGITAL_MAX[myConfig.digital_max]) PCPOT_input[2 * i] = DIGITAL_MAX[myConfig.digital_max]; 
         }
         else
-          PCPOT_input[2 * i]= myCart.digital_max; 
+        {
+          PCPOT_input[2 * i] = DIGITAL_MAX[myConfig.digital_max]; 
+        }
       }
       else 
       {
-        if (!myCart.use_analog) PCPOT_input[2 * i] = joy_5200_center;  
+        if (!myConfig.use_analog) PCPOT_input[2 * i] = joy_5200_center;  
       }
         
         
       if ((STICK[i] & (STICK_CENTRE ^ STICK_FORWARD)) == 0) 
       {
-        if (myCart.use_analog) 
+        if (myConfig.use_analog) 
         {
-          if (PCPOT_input[2 * i +1] >myCart.digital_min) PCPOT_input[2 * i +1] -= anlaog_speed_map[myCart.analog_speed][input_frame & 1];
-          if (PCPOT_input[2 * i +1] <=myCart.digital_min) PCPOT_input[2 * i +1]= myCart.digital_min; 
+          if (PCPOT_input[2 * i +1] > DIGITAL_MIN[myConfig.digital_min]) PCPOT_input[2 * i +1] -= anlaog_speed_map[myConfig.analog_speed][input_frame & 1];
+          if (PCPOT_input[2 * i +1] <= DIGITAL_MIN[myConfig.digital_min]) PCPOT_input[2 * i +1] = DIGITAL_MIN[myConfig.digital_min];
         }
-        else 
-          PCPOT_input[2 * i +1]= myCart.digital_min;
+        else
+        {
+          PCPOT_input[2 * i +1] = DIGITAL_MIN[myConfig.digital_min];
+        }
       }
       else if ((STICK[i] & (STICK_CENTRE ^ STICK_BACK)) == 0) 
       {
-        if (myCart.use_analog) 
+        if (myConfig.use_analog) 
         {
-          if (PCPOT_input[2 * i +1] <myCart.digital_max) PCPOT_input[2 * i +1] += anlaog_speed_map[myCart.analog_speed][input_frame & 1];
-          if (PCPOT_input[2 * i +1] >=myCart.digital_max) PCPOT_input[2 * i +1]= myCart.digital_max; 
+          if (PCPOT_input[2 * i +1] < DIGITAL_MAX[myConfig.digital_max]) PCPOT_input[2 * i +1] += anlaog_speed_map[myConfig.analog_speed][input_frame & 1];
+          if (PCPOT_input[2 * i +1] >= DIGITAL_MAX[myConfig.digital_max]) PCPOT_input[2 * i +1] = DIGITAL_MAX[myConfig.digital_max];
         }
         else
-          PCPOT_input[2 * i +1]= myCart.digital_max;
+        {
+          PCPOT_input[2 * i +1] = DIGITAL_MAX[myConfig.digital_max];
+        }
       }
       else 
       {
-        if (!myCart.use_analog) PCPOT_input[2 * i + 1] = joy_5200_center;
+        if (!myConfig.use_analog) PCPOT_input[2 * i + 1] = joy_5200_center;
       }
 	}
 

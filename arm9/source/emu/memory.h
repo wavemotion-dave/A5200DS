@@ -16,25 +16,25 @@ extern UBYTE *mem_map[16];
 extern UBYTE bCartIsBanked;
 
 // This one has to use the mem_map[] table to handle banked carts
-inline UBYTE dGetByte(UWORD addr)
+inline __attribute__((always_inline)) UBYTE dGetByte(ULONG addr)
 {
     return mem_map[addr >> 12][addr];
 }
 
 // Zero page will always be in the lower 16K which on a 5200 will never be swapped out / banked...
-inline UBYTE zGetByte(UWORD addr)
+inline __attribute__((always_inline)) UBYTE zGetByte(ULONG addr)
 {
     return memory[addr];
 }
 
 // Writing RAM - we can do this directly. If there is a special write, it would already be trapped by writemap[]
-inline void dPutByte(UWORD addr, UBYTE data)
+inline __attribute__((always_inline)) void dPutByte(ULONG addr, UBYTE data)
 {
     memory[addr] = data;
 }
 
 // So that Antic can know about any banking of cart space that might be going on...
-inline UBYTE *AnticMainMemLookup(unsigned int addr)
+inline __attribute__((always_inline)) UBYTE *AnticMainMemLookup(unsigned int addr)
 {
     return (UBYTE *) mem_map[addr >> 12] + addr;
 }
