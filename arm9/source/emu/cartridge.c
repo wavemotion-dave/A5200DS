@@ -21,13 +21,12 @@
  * along with Atari800; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 */
+#include <nds.h>
 
-#include "config.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "main.h"
 #include "a5200utils.h"
 #include "atari.h"
 #include "cartridge.h"
@@ -36,9 +35,9 @@
 #include "pia.h"
 #include "input.h"
 
-u8 bCartIsBanked    __attribute__((section(".dtcm"))) = 0;
-u8 SuperCart_bank   __attribute__((section(".dtcm"))) = 15;
-u8 *shadow_bank     __attribute__((section(".dtcm"))) = (u8 *)0x06820000; // Slightly faster for memcpy()
+uint8_t bCartIsBanked    __attribute__((section(".dtcm"))) = 0;
+uint8_t SuperCart_bank   __attribute__((section(".dtcm"))) = 15;
+uint8_t *shadow_bank     __attribute__((section(".dtcm"))) = (uint8_t *)0x06820000; // Slightly faster for memcpy()
 
 extern void restore_bottom_screen(void);
 
@@ -414,8 +413,8 @@ ITCM_CODE UBYTE SuperCart_GetByte64_Swap(UWORD addr)
 
         if (bank != SuperCart_bank)
         {
-            u32 *dst = (u32 *) (memory + 0x4000);
-            const u32 *src = (u32 *) (shadow_bank + (bank * 0x8000));
+            uint32_t *dst = (uint32_t *) (memory + 0x4000);
+            const uint32_t *src = (uint32_t *) (shadow_bank + (bank * 0x8000));
 
             size_t count = 0x8000 >> 5;
 
@@ -453,7 +452,7 @@ ITCM_CODE UBYTE SuperCart_GetByte128(UWORD addr)
 {
     if (addr >= 0xBFD0)
     {
-        u8 bank = (addr >= 0xBFE0) ? 3 : ((addr >> 2) & 0x03);   // $BFE0+: home bank, $BFD0-$BFDF: A2-A3
+        uint8_t bank = (addr >= 0xBFE0) ? 3 : ((addr >> 2) & 0x03);   // $BFE0+: home bank, $BFD0-$BFDF: A2-A3
 
         if (bank != SuperCart_bank)
         {
@@ -478,7 +477,7 @@ ITCM_CODE UBYTE SuperCart_GetByte256(UWORD addr)
 {
     if (addr >= 0xBFC0)
     {
-        u8 bank = SuperCart_bank;
+        uint8_t bank = SuperCart_bank;
 
         if (addr >= 0xBFE0)     bank = 7;                                       // $BFE0+: home bank
         else if (addr & 0x10)   bank = (bank & 0xFC) | ((addr >> 2) & 0x03);    // $BFD0-$BFDF: bits 0-1
@@ -510,7 +509,7 @@ UBYTE SuperCart_GetByte512(UWORD addr)
 {
     if (addr >= 0xBFC0)
     {
-        u8 bank = SuperCart_bank;
+        uint8_t bank = SuperCart_bank;
 
         if (addr >= 0xBFE0)     bank = 15;                                      // $BFE0+: home bank
         else if (addr & 0x10)   bank = (bank & 0xFC) | ((addr >> 2) & 0x03);    // $BFD0-$BFDF: bits 0-1
@@ -554,7 +553,7 @@ int CART_Insert(const char *filename)
     {
         fread(cart_image, 1, 16, fp); // Possibly .CAR header
         
-        u8 car_file_type = CART_NONE;
+        uint8_t car_file_type = CART_NONE;
         if ((cart_image[0] == 'C') && (cart_image[1] == 'A') && (cart_image[2] == 'R') && (cart_image[3] == 'T'))
         {
             car_file_type = cart_image[7];
@@ -584,6 +583,13 @@ int CART_Insert(const char *filename)
                 if (cart_table[idx].crc32 == myConfig.crc32)
                 {
                     memcpy(&myConfig, &cart_table[idx], sizeof(myConfig));
+                    
+                    // The DSi never needs either as it has enough speed...
+                    if (isDSiMode())
+                    {
+                        myConfig.border_boost = 0;
+                        myConfig.frame_skip = 0;
+                    }
                     break;
                 }
                 idx++;

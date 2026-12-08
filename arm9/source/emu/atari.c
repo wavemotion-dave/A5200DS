@@ -22,11 +22,9 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 */
 
-#include "config.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "main.h"
 #include "antic.h"
 #include "atari.h"
 #include "cartridge.h"
@@ -45,7 +43,7 @@ void Atari800_RunEsc(UBYTE esc_code)
 }
 
 
-void Warmstart(void) 
+void Warmstart(void)
 {
     PIA_Reset();
     ANTIC_Reset();
@@ -55,14 +53,15 @@ void Warmstart(void)
     /* note: POKEY and GTIA have no Reset pin */
 }
 
-void Coldstart(void) {
+void Coldstart(void)
+{
 	PIA_Reset();
 	ANTIC_Reset();
 	/* CPU_Reset() must be after PIA_Reset(),
 	   because Reset routine vector must be read from OS ROM */
 	CPU_Reset();
 	/* note: POKEY and GTIA have no Reset pin */
-    
+
 	/* reset cartridge to power-up state */
 	CART_Start();
 
@@ -71,31 +70,32 @@ void Coldstart(void) {
 
     consol_index = 2;
 	consol_table[2] = 0x0f;
-    
+
     /* hold Option during reboot */
     consol_table[2] &= ~CONSOL_OPTION;
 
 	consol_table[1] = consol_table[2];
 }
 
-int Atari800_InitialiseMachine(void) 
+int Atari800_InitialiseMachine(void)
 {
 	MEMORY_InitialiseMachine();
 	return TRUE;
 }
 
-int Atari800_DetectFileType(const char *filename) 
+int Atari800_DetectFileType(const char *filename)
 {
     return AFILE_CART;
 }
 
-int Atari800_OpenFile(const char *filename, int reboot, int diskno, int readonly) {
+int Atari800_OpenFile(const char *filename, int reboot, int diskno, int readonly)
+{
   // Remove cart if exist
   CART_Remove();
-  
+
 	int type = Atari800_DetectFileType(filename);
 
-	switch (type) 
+	switch (type)
     {
     case AFILE_CART:
     case AFILE_ROM:
@@ -105,18 +105,18 @@ int Atari800_OpenFile(const char *filename, int reboot, int diskno, int readonly
       if (reboot)
         Coldstart();
       break;
-            
+
     default:
       break;
 	}
 	return type;
 }
 
-int Atari800_Initialise(void) 
+int Atari800_Initialise(void)
 {
 	INPUT_Initialise();
 
-	// Platform Specific Initialisation 
+	// Platform Specific Initialisation
 	Atari_Initialise();
 
 	// Initialise Custom Chips
@@ -130,18 +130,21 @@ int Atari800_Initialise(void)
 	return TRUE;
 }
 
-int Atari800_Exit(int run_monitor) {
+int Atari800_Exit(int run_monitor)
+{
 	return Atari_Exit(run_monitor);
 }
+
+const unsigned int FRAMESKIP[] = {0xFFFFFFFF, 0x00000003, 0x00000001}; // All frames, 3/4 frames, every other frame
 
 void Atari800_Frame(void)
 {
 	INPUT_Frame();
 	GTIA_Frame();
     ypos = 0;
-    ANTIC_Frame((myConfig.frame_skip ? (gTotalAtariFrames & myConfig.frame_skip) : TRUE));  // With frameskip, we draw fewer frames to help with emulation speed
+    ANTIC_Frame(gTotalAtariFrames & FRAMESKIP[myConfig.frame_skip]);  // With frameskip, we draw fewer frames to help with emulation speed
     ypos = 0;
     POKEY_Frame();
-    
+
     gTotalAtariFrames++;
 }

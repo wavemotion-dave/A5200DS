@@ -23,7 +23,6 @@
 */
 #include <nds.h>
 #include <string.h>
-#include "config.h"
 #include "atari.h"
 #include "cpu.h"
 #include "pia.h"

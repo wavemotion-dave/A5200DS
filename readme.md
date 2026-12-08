@@ -35,12 +35,21 @@ The a5200ds emulator is offered as-is, without any warranty.
 Features :
 ----------
 * Support for the original 69 commercial releases plus a couple hundred homebrews, hacks and prototypes.
-* All games run at full speed on a DSi or above. Most games will run at full speed on the older DS-Lite/Phat (some of the more complex conversions will lag).
+* All games run at full speed on a DSi or above. Most games will run at full speed on the older DS-Lite/Phat (some of the more complex conversions need frameskip).
 * Bankswitching carts up to 512K are supported. Bounty Bob Strikes Back is supported.
 * Favorites handling to mark games as like (yellow heart) or love (red heart) so you can quickly find the games you enjoy most.
 * Games like Frogger and Q-Bert auto-patch so the button does not need to be pressed to move/hop.
 * Games like Robotron will auto configure twin-sticks so you can use the ABXY buttons to shoot while the d-pad moves.
 * 10 high-scores per game is saved to the SD card - track your scores just as you did in the olden days.
+
+Key Map :
+---------
+* A button:  Fire (Button 1)
+* B button:  Fire (Button 2)
+* X button:  Configurable
+* Y button:  Configurable
+* Press L+R+START and hold to quit (and exit) the emulator.
+
 
 Known Issues :
 ---------
@@ -53,6 +62,12 @@ Check updates on my web site : https://github.com/wavemotion-dave/A5200DS
 
 History :
 --------------------------------------------------------------------------------
+V4.0 : 08-Dec-2026 by wavemotion-dave
+  * New configuration system added. Internal database is augmented with user settings and expanded settings.
+  * Optimizations everywhere to buy almost 10% improved performance which is especially helpful for the DS-Lite (most frameskip are now removed).
+  * Fix for Super Cart handling above 128K.
+  * Files of type .CAR are now supported and will auto-configure the proper cart type.
+
 V3.9 : 08-Apr-2026 by wavemotion-dave
   * 60Hz True-Sync. The emulation is now synchronized with the LCD display to avoid tearing (mostly improves scrolling games like River Raid or Vanguard).
   * New Favorites added... in the menu where you select what game you want to play, press SELECT to toggle between like (yellow heart) and love (red heart). These persist so you can always come back in and see your favorite games.

@@ -15,19 +15,16 @@
 #include <unistd.h>
 #include <string.h>
 
-#include "main.h"
-
-#include "config.h"
 #include "cpu.h"
 #include "input.h"
 #include "pokeysnd.h"
 
 #define DSPRATE 11025
 
-u16 trig0 = 1;
-u16 trig1 = 1;
-u16 stick0 = STICK_CENTRE;
-u16 stick1 = STICK_CENTRE;
+uint16_t trig0 = 1;
+uint16_t trig1 = 1;
+uint16_t stick0 = STICK_CENTRE;
+uint16_t stick1 = STICK_CENTRE;
 
 #define first_lno 20 /* center 320x200 window in 384x240 screen */
 #define first_col 32

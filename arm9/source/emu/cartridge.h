@@ -1,7 +1,6 @@
 #ifndef _CARTRIDGE_H_
 #define _CARTRIDGE_H_
 
-#include "config.h"
 #include "atari.h"
 
 #define MAX_CONFIGS         512
@@ -61,9 +60,9 @@ extern struct config_t myConfig;
 #define DIGITAL         0
 #define ANALOG          1
 
-#define NO_FS           0x00       // Display all frames (DSi always uses this as it has faster CPU)
-#define YES_FSL         0x03       // A lighter version of frameskip. Displays 3 of 4 frames.
-#define YES_FSH         0x01       // A heavier version of frameskip. Displays every other frame.
+#define NO_FS           0       // Display all frames (DSi always uses this as it has faster CPU)
+#define YES_FSL         1       // A lighter version of frameskip. Displays 3 of 4 frames.
+#define YES_FSH         2       // A heavier version of frameskip. Displays every other frame.
 
 #define X_FIRE          0
 #define X_JUMP          1

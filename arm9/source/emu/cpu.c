@@ -43,7 +43,6 @@
     The 6502 emulation also ignores memory attributes for accesses to page 0 and page 1.
  */
 #include "nds.h"
-#include "config.h"
 #include <stdio.h>
 #include <stdlib.h>
 

@@ -26,7 +26,6 @@
 #include <string.h>
 
 #include "a5200utils.h"
-#include "config.h"
 #include "cartridge.h"
 #include "antic.h"
 #include "atari.h"
@@ -350,52 +349,52 @@ static UBYTE mode_e_an_lookup[256];
 
 UWORD cl_lookup[128] __attribute__((section(".dtcm")));
 
-#define C_PM0   0x01
-#define C_PM1   0x02
-#define C_PM01  0x03
-#define C_PM2   0x04
-#define C_PM3   0x05
-#define C_PM23  0x06
-#define C_PM023 0x07
-#define C_PM123 0x08
-#define C_PM0123 0x09
-#define C_PM25  0x0a
-#define C_PM35  0x0b
-#define C_PM235 0x0c
-#define C_COLLS 0x0d
-#define C_BAK   0x00
-#define C_HI2   0x20
-#define C_HI3   0x30
-#define C_PF0   0x40
-#define C_PF1   0x50
-#define C_PF2   0x60
-#define C_PF3   0x70
+#define C_PM0       0x01
+#define C_PM1       0x02
+#define C_PM01      0x03
+#define C_PM2       0x04
+#define C_PM3       0x05
+#define C_PM23      0x06
+#define C_PM023     0x07
+#define C_PM123     0x08
+#define C_PM0123    0x09
+#define C_PM25      0x0a
+#define C_PM35      0x0b
+#define C_PM235     0x0c
+#define C_COLLS     0x0d
+#define C_BAK       0x00
+#define C_HI2       0x20
+#define C_HI3       0x30
+#define C_PF0       0x40
+#define C_PF1       0x50
+#define C_PF2       0x60
+#define C_PF3       0x70
 #define C_BLACK (C_PF3 | C_PM25)
 
 /* these are byte-offsets in the table, so left shift for indexing word table
    has been avoided */
 #define COLOUR(x) (*(UWORD *) ((UBYTE *) cl_lookup + (x) ))
-#define L_PM0   (2 * C_PM0)
-#define L_PM1   (2 * C_PM1)
-#define L_PM01  (2 * C_PM01)
-#define L_PM2   (2 * C_PM2)
-#define L_PM3   (2 * C_PM3)
-#define L_PM23  (2 * C_PM23)
-#define L_PM023 (2 * C_PM023)
-#define L_PM123 (2 * C_PM123)
-#define L_PM0123 (2 * C_PM0123)
-#define L_PM25  (2 * C_PM25)
-#define L_PM35  (2 * C_PM35)
-#define L_PM235 (2 * C_PM235)
-#define L_COLLS (2 * C_COLLS)
-#define L_BAK   (2 * C_BAK)
-#define L_HI2   (2 * C_HI2)
-#define L_HI3   (2 * C_HI3)
-#define L_PF0   (2 * C_PF0)
-#define L_PF1   (2 * C_PF1)
-#define L_PF2   (2 * C_PF2)
-#define L_PF3   (2 * C_PF3)
-#define L_BLACK (2 * C_BLACK)
+#define L_PM0       (2 * C_PM0)
+#define L_PM1       (2 * C_PM1)
+#define L_PM01      (2 * C_PM01)
+#define L_PM2       (2 * C_PM2)
+#define L_PM3       (2 * C_PM3)
+#define L_PM23      (2 * C_PM23)
+#define L_PM023     (2 * C_PM023)
+#define L_PM123     (2 * C_PM123)
+#define L_PM0123    (2 * C_PM0123)
+#define L_PM25      (2 * C_PM25)
+#define L_PM35      (2 * C_PM35)
+#define L_PM235     (2 * C_PM235)
+#define L_COLLS     (2 * C_COLLS)
+#define L_BAK       (2 * C_BAK)
+#define L_HI2       (2 * C_HI2)
+#define L_HI3       (2 * C_HI3)
+#define L_PF0       (2 * C_PF0)
+#define L_PF1       (2 * C_PF1)
+#define L_PF2       (2 * C_PF2)
+#define L_PF3       (2 * C_PF3)
+#define L_BLACK     (2 * C_BLACK)
 
 /* Blank areas optimizations
    Routines for most graphics modes take advantage of fact, that often
@@ -2616,7 +2615,7 @@ ITCM_CODE void ANTIC_Frame(int draw_display)
 
     POKEY_Scanline();       /* check and generate IRQ */
     GO(NMIST_C);
-    NMIST = 0x5f;               /* Set VBLANK */
+    NMIST = 0x5f;           /* Set VBLANK */
     if (NMIEN & 0x40) {
         GO(NMI_C);
         NMI();

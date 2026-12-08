@@ -18,9 +18,7 @@
 #include <dirent.h>
 #include <unistd.h>
 
-#include "main.h"
 #include "a5200utils.h"
-
 #include "atari.h"
 #include "cartridge.h"
 #include "highscore.h"
@@ -44,7 +42,7 @@ int gTotalAtariFrames = 0;
 int bg0, bg1, bg0b, bg1b, bg2, bg3;
 unsigned short int etatEmu;
 int atari_frames=0;        
-u8  unMuteSoon = 0;
+uint8_t  unMuteSoon = 0;
 
 char padKey[]   = {AKEY_5200_0,AKEY_5200_1,AKEY_5200_2,AKEY_5200_3,AKEY_5200_4,AKEY_5200_5,AKEY_5200_6,AKEY_5200_7,AKEY_5200_8,AKEY_5200_9,AKEY_5200_HASH,AKEY_5200_ASTERISK};
 char padKeySR[] = {AKEY_5200_1,AKEY_5200_2,AKEY_5200_3,AKEY_5200_4,AKEY_5200_5,AKEY_5200_6,AKEY_5200_7,AKEY_5200_8,AKEY_5200_9,AKEY_5200_ASTERISK,AKEY_5200_0,AKEY_5200_HASH};
@@ -55,8 +53,8 @@ char padKeySR[] = {AKEY_5200_1,AKEY_5200_2,AKEY_5200_3,AKEY_5200_4,AKEY_5200_5,A
 #define  ydyBG (((256 / myConfig.scale_y) << 8) | (256 % myConfig.scale_y))
   
 unsigned char sound_buffer[16] __attribute__ ((aligned (4))) = {0}; // Never fast memory as it's shared with ARM7
-u16* aptr __attribute__((section(".dtcm"))) = (u16*) ((u32)&sound_buffer[0] + 0xA000000); 
-u16* bptr __attribute__((section(".dtcm"))) = (u16*) ((u32)&sound_buffer[2] + 0xA000000);
+uint16_t* aptr __attribute__((section(".dtcm"))) = (uint16_t*) ((uint32_t)&sound_buffer[0] + 0xA000000); 
+uint16_t* bptr __attribute__((section(".dtcm"))) = (uint16_t*) ((uint32_t)&sound_buffer[2] + 0xA000000);
 
 static int last_key_code = 0x00;
 static UWORD keys_dampen = 0;
@@ -64,7 +62,7 @@ char bStarRaiders=0;
 char lcd_swap_counter = 0;
 extern volatile int ds_vblank_count;
 
-u16 myPokeyBufIdx            __attribute__((section(".dtcm"))) = 0;
+uint16_t myPokeyBufIdx            __attribute__((section(".dtcm"))) = 0;
 
 #define MAX_DEBUG 16
 ULONG debug[MAX_DEBUG]={0};
@@ -90,10 +88,10 @@ static void DumpDebugData(void)
 }
 
 extern unsigned char pokey_buffer[];
-extern u16 pokeyBufIdx;
+extern uint16_t pokeyBufIdx;
 extern void PokeyClearBuffer(void);
 
-void SetMute(u8 mute)
+void SetMute(uint8_t mute)
 {
     if (mute)
     {
@@ -150,7 +148,7 @@ void restore_bottom_screen(void)
     {
       decompress(bgStarRaidersTiles, bgGetGfxPtr(bg0b), LZ77Vram);
       decompress(bgStarRaidersMap, (void*) bgGetMapPtr(bg0b), LZ77Vram);
-      dmaCopy((void *) bgStarRaidersPal,(u16*) BG_PALETTE_SUB,256*2);
+      dmaCopy((void *) bgStarRaidersPal,(uint16_t*) BG_PALETTE_SUB,256*2);
       unsigned short dmaVal = *(bgGetMapPtr(bg1b) +31*32);
       dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
     }
@@ -158,7 +156,7 @@ void restore_bottom_screen(void)
     {
       decompress(bgBottomTiles, bgGetGfxPtr(bg0b), LZ77Vram);
       decompress(bgBottomMap, (void*) bgGetMapPtr(bg0b), LZ77Vram);
-      dmaCopy((void *) bgBottomPal,(u16*) BG_PALETTE_SUB,256*2);
+      dmaCopy((void *) bgBottomPal,(uint16_t*) BG_PALETTE_SUB,256*2);
       unsigned short dmaVal = *(bgGetMapPtr(bg1b) +31*32);
       dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
     }
@@ -270,7 +268,7 @@ void dsShowScreenMain(void) {
 
   decompress(bgTopTiles, bgGetGfxPtr(bg0), LZ77Vram);
   decompress(bgTopMap, (void*) bgGetMapPtr(bg0), LZ77Vram);
-  dmaCopy((void *) bgTopPal,(u16*) BG_PALETTE,256*2);
+  dmaCopy((void *) bgTopPal,(uint16_t*) BG_PALETTE,256*2);
 
   restore_bottom_screen();
 
@@ -359,7 +357,7 @@ int load_os(void)
     return 0;
 } /* end load_os */
 
-static u8 bFirstTimeLoad = 1;
+static uint8_t bFirstTimeLoad = 1;
 void dsLoadGame(char *filename) 
 {
     // Initialize the virtual console emulation 
@@ -371,7 +369,7 @@ void dsLoadGame(char *filename)
       INPUT_Initialise();
         
       // Init palette
-      for(u16 index = 0; index < 256; index++) {
+      for(uint16_t index = 0; index < 256; index++) {
         unsigned short r = palette_data[(index * 3) + 0];
         unsigned short g = palette_data[(index * 3) + 1];
         unsigned short b = palette_data[(index * 3) + 2];
@@ -436,7 +434,7 @@ bool dsWaitOnQuit(void) {
   
   decompress(bgFileSelTiles, bgGetGfxPtr(bg0b), LZ77Vram);
   decompress(bgFileSelMap, (void*) bgGetMapPtr(bg0b), LZ77Vram);
-  dmaCopy((void *) bgFileSelPal,(u16*) BG_PALETTE_SUB,256*2);
+  dmaCopy((void *) bgFileSelPal,(uint16_t*) BG_PALETTE_SUB,256*2);
   unsigned short dmaVal = *(bgGetMapPtr(bg1b) +31*32);
   dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
   
@@ -477,7 +475,7 @@ bool dsWaitOnQuit(void) {
 
 #define CRC32_POLY 0x04C11DB7
 
-const u32 crc32_table[256] = {
+const uint32_t crc32_table[256] = {
     0x00000000, 0x77073096, 0xEE0E612C, 0x990951BA, 0x076DC419, 0x706AF48F, 0xE963A535, 0x9E6495A3,  //   0 [0x00 .. 0x07]
     0x0EDB8832, 0x79DCB8A4, 0xE0D5E91E, 0x97D2D988, 0x09B64C2B, 0x7EB17CBD, 0xE7B82D07, 0x90BF1D91,  //   8 [0x08 .. 0x0F]
     0x1DB71064, 0x6AB020F2, 0xF3B97148, 0x84BE41DE, 0x1ADAD47D, 0x6DDDE4EB, 0xF4D4B551, 0x83D385C7,  //  16 [0x10 .. 0x17]
@@ -515,13 +513,13 @@ const u32 crc32_table[256] = {
 // --------------------------------------------------
 // Compute the CRC of a memory buffer of any size...
 // --------------------------------------------------
-u32 getCRC32(u8 *buf, int size)
+uint32_t getCRC32(uint8_t *buf, int size)
 {
-    u32 crc = 0xFFFFFFFF;
+    uint32_t crc = 0xFFFFFFFF;
 
     for (int i=0; i < size; i++)
     {
-        crc = (crc >> 8) ^ crc32_table[(crc & 0xFF) ^ (u8)buf[i]];
+        crc = (crc >> 8) ^ crc32_table[(crc & 0xFF) ^ (uint8_t)buf[i]];
     }
 
     return ~crc;
@@ -531,7 +529,7 @@ u32 getCRC32(u8 *buf, int size)
 
 typedef struct
 {
-  u32   name_hash;  // Repurpose the lower bit for love vs like
+  uint32_t   name_hash;  // Repurpose the lower bit for love vs like
 } Favorites_t;
 
 Favorites_t myFavs[MAX_FAVS]; // Total of 4K of space with 32 bit hash
@@ -573,9 +571,9 @@ void SaveFavorites(void)
     }
 }
 
-u8 IsFavorite(char *name)
+uint8_t IsFavorite(char *name)
 {
-    u32 filename_crc32 = getCRC32((u8 *)name, strlen(name));
+    uint32_t filename_crc32 = getCRC32((uint8_t *)name, strlen(name));
 
     for (int i=0; i<MAX_FAVS; i++)
     {
@@ -587,7 +585,7 @@ u8 IsFavorite(char *name)
 void ToggleFavorite(char *name)
 {
     int firstZero = 0;
-    u32 filename_crc32 = getCRC32((u8 *)name, strlen(name));
+    uint32_t filename_crc32 = getCRC32((uint8_t *)name, strlen(name));
 
     for (int i=0; i<MAX_FAVS; i++)
     {
@@ -619,10 +617,10 @@ void ToggleFavorite(char *name)
     myFavs[firstZero].name_hash = (filename_crc32 & 0xFFFFFFFE);
 }
 
-void dsDisplayFiles(unsigned int NoDebGame,u32 ucSel)
+void dsDisplayFiles(unsigned int NoDebGame,uint32_t ucSel)
 {
   unsigned short int ucBcl,ucGame;
-  u8 maxLen;
+  uint8_t maxLen;
   static char szName[256];
   
   // Display all games if possible
@@ -671,13 +669,13 @@ void dsDisplayFiles(unsigned int NoDebGame,u32 ucSel)
 unsigned int dsWaitForRom(void) 
 {
   char bDone=false, bRet=false;
-  u16 ucHaut=0x00, ucBas=0x00,ucSHaut=0x00, ucSBas=0x00,romSelected= 0, firstRomDisplay=0,nbRomPerPage, uNbRSPage;
+  uint16_t ucHaut=0x00, ucBas=0x00,ucSHaut=0x00, ucSBas=0x00,romSelected= 0, firstRomDisplay=0,nbRomPerPage, uNbRSPage;
   s16 uLenFic=0,ucFlip=0, ucFlop=0;
   static char szName[64];
 
   decompress(bgFileSelTiles, bgGetGfxPtr(bg0b), LZ77Vram);
   decompress(bgFileSelMap, (void*) bgGetMapPtr(bg0b), LZ77Vram);
-  dmaCopy((void *) bgFileSelPal,(u16*) BG_PALETTE_SUB,256*2);
+  dmaCopy((void *) bgFileSelPal,(uint16_t*) BG_PALETTE_SUB,256*2);
   unsigned short dmaVal = *(bgGetMapPtr(bg1b) +31*32);
   dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
   
@@ -900,13 +898,13 @@ unsigned int dsWaitOnMenu(unsigned int actState) {
 
 void dsPrintValue(int x, int y, unsigned int isSelect, char *pchStr)
 {
-  u16 *pusEcran,*pusMap;
-  u16 usCharac;
+  uint16_t *pusEcran,*pusMap;
+  uint16_t usCharac;
   char *pTrTxt=pchStr;
   char ch;
 
-  pusEcran=(u16*) (bgGetMapPtr(bg1b))+x+(y<<5);
-  pusMap=(u16*) (bgGetMapPtr(bg0b)+(2*isSelect+24)*32);
+  pusEcran=(uint16_t*) (bgGetMapPtr(bg1b))+x+(y<<5);
+  pusMap=(uint16_t*) (bgGetMapPtr(bg0b)+(2*isSelect+24)*32);
 
   while((*pTrTxt)!='\0' )
   {
@@ -977,6 +975,11 @@ void a52FindFiles(void) {
             strcpy(a5200romlist[counta5200].filename,filenametmp);
             counta5200++;countfiles++;
           }
+          if ( (strcasecmp(strrchr(filenametmp, '.'), ".rom") == 0) )  {
+            a5200romlist[counta5200].directory = false;
+            strcpy(a5200romlist[counta5200].filename,filenametmp);
+            counta5200++;countfiles++;
+          }
           if ( (strcasecmp(strrchr(filenametmp, '.'), ".car") == 0) )  {
             a5200romlist[counta5200].directory = false;
             strcpy(a5200romlist[counta5200].filename,filenametmp);
@@ -1004,13 +1007,13 @@ void dsInstallSoundEmuFIFO(void)
 {
     if (isDSiMode())
     {
-        aptr = (u16*) ((u32)&sound_buffer[0] + 0xA000000); 
-        bptr = (u16*) ((u32)&sound_buffer[2] + 0xA000000);
+        aptr = (uint16_t*) ((uint32_t)&sound_buffer[0] + 0xA000000); 
+        bptr = (uint16_t*) ((uint32_t)&sound_buffer[2] + 0xA000000);
     }
     else
     {
-        aptr = (u16*) ((u32)&sound_buffer[0] + 0x00400000);
-        bptr = (u16*) ((u32)&sound_buffer[2] + 0x00400000);
+        aptr = (uint16_t*) ((uint32_t)&sound_buffer[0] + 0x00400000);
+        bptr = (uint16_t*) ((uint32_t)&sound_buffer[2] + 0x00400000);
     }
         
     FifoMessage msg;
@@ -1023,12 +1026,12 @@ void dsInstallSoundEmuFIFO(void)
     msg.SoundPlay.loopPoint = 0;
     msg.SoundPlay.dataSize = 4 >> 2;
     msg.type = EMUARM7_PLAY_SND;
-    fifoSendDatamsg(FIFO_USER_01, sizeof(msg), (u8*)&msg);
+    fifoSendDatamsg(FIFO_USER_01, sizeof(msg), (uint8_t*)&msg);
 }
 
-extern u16 trig0, trig1;
-extern u16 stick0;
-extern u16 stick1;
+extern uint16_t trig0, trig1;
+extern uint16_t stick0;
+extern uint16_t stick1;
 char full_speed = 0;
 
 void dsMainLoop(void) {
@@ -1444,11 +1447,11 @@ void dsMainLoop(void) {
 // Read file twice and ensure we get the same CRC... if not, do it again
 // until we get a clean read. Return the filesize to the caller...
 // ----------------------------------------------------------------------
-u32 ReadFileCarefully(char *filename, u8 *buf, u32 buf_size, u32 buf_offset)
+uint32_t ReadFileCarefully(char *filename, uint8_t *buf, uint32_t buf_size, uint32_t buf_offset)
 {
-    u32 crc1 = 0;
-    u32 crc2 = 1;
-    u32 fileSize = 0;
+    uint32_t crc1 = 0;
+    uint32_t crc2 = 1;
+    uint32_t fileSize = 0;
 
     // --------------------------------------------------------------------------------------------
     // I've seen some rare issues with reading files from the SD card on a DSi so we're doing
@@ -1574,9 +1577,9 @@ void LoadConfig(void)
 {
     uint16_t config_version = 0;
 
-    if (ReadFileCarefully("/data/a5200.dat", (u8*)&config_version, sizeof(config_version), 0))  // Read Global Config version
+    if (ReadFileCarefully("/data/a5200.dat", (uint8_t*)&config_version, sizeof(config_version), 0))  // Read Global Config version
     {
-        ReadFileCarefully("/data/a5200.dat", (u8*)&AllConfigs, sizeof(AllConfigs), sizeof(config_version)); // Read the full game array of configs
+        ReadFileCarefully("/data/a5200.dat", (uint8_t*)&AllConfigs, sizeof(AllConfigs), sizeof(config_version)); // Read the full game array of configs
 
         if (config_version != CONFIG_VERSION)
         {
@@ -1594,7 +1597,7 @@ void LoadConfig(void)
 // -------------------------------------------------------------------------
 // Try to match our loaded game to a configuration my matching CRCs
 // -------------------------------------------------------------------------
-u8 FindConfig(uint32_t crc32)
+uint8_t FindConfig(uint32_t crc32)
 {
     // -----------------------------------------------------------------
     // Start with defaults.. if we find a match in our config database
@@ -1602,7 +1605,7 @@ u8 FindConfig(uint32_t crc32)
     // -----------------------------------------------------------------
     SetDefaultGameConfig();
 
-    for (u16 slot=0; slot<MAX_CONFIGS; slot++)
+    for (uint16_t slot=0; slot<MAX_CONFIGS; slot++)
     {
         if (AllConfigs[slot].crc32 == crc32)  // Got a match?!
         {
@@ -1625,8 +1628,8 @@ struct options_t
 {
     const char  *label;
     const char  *option[15];
-    u8          *option_val;
-    u8           option_max;
+    uint8_t          *option_val;
+    uint8_t           option_max;
 };
 
 int option_table = 0;
@@ -1655,7 +1658,7 @@ const struct options_t Option_Table[1][20] =
 // ------------------------------------------------------------------
 // Display the current list of options for the user.
 // ------------------------------------------------------------------
-u8 display_options_list(bool bFullDisplay)
+uint8_t display_options_list(bool bFullDisplay)
 {
     s16 len=0;
 
@@ -1676,7 +1679,7 @@ u8 display_options_list(bool bFullDisplay)
         }
     }
 
-    dsPrintValue(1,22, 0, (char *)" B=EXIT, X=GLOBAL, START=SAVE  ");
+    dsPrintValue(1,22, 0, (char *)" B=EXIT            START=SAVE  ");
     return len;
 }
 
@@ -1686,8 +1689,8 @@ u8 display_options_list(bool bFullDisplay)
 //*****************************************************************************
 void GameOptions(void)
 {
-    u8 optionHighlighted;
-    u8 idx;
+    uint8_t optionHighlighted;
+    uint8_t idx;
     bool bDone=false;
     int keys_pressed;
     int last_keys_pressed = 999;
@@ -1696,7 +1699,7 @@ void GameOptions(void)
     
     decompress(bgFileSelTiles, bgGetGfxPtr(bg0b), LZ77Vram);
     decompress(bgFileSelMap, (void*) bgGetMapPtr(bg0b), LZ77Vram);
-    dmaCopy((void *) bgFileSelPal,(u16*) BG_PALETTE_SUB,256*2);
+    dmaCopy((void *) bgFileSelPal,(uint16_t*) BG_PALETTE_SUB,256*2);
     unsigned short dmaVal = *(bgGetMapPtr(bg1b) +31*32);
     dmaFillWords(dmaVal | (dmaVal<<16),(void*) bgGetMapPtr(bg1b),32*24*2);
     swiWaitForVBlank();

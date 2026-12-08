@@ -14,7 +14,6 @@
  * without any warranty.
  */
 
-#include "config.h"
 #include "atari.h"
 
 unsigned char const ROM_altirra_5200_os[0x800] =

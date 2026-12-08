@@ -1,7 +1,6 @@
 #ifndef _CPU_H_
 #define _CPU_H_
 
-#include "config.h"
 #ifdef ASAP /* external project, see http://asap.sf.net */
 #include "asap_internal.h"
 #else

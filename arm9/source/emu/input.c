@@ -23,7 +23,6 @@
 */
 #include <nds.h>
 
-#include "config.h"
 #include <string.h>
 #include "antic.h"
 #include "atari.h"

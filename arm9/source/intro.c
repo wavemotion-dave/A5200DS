@@ -1,3 +1,15 @@
+// =====================================================================================
+// Copyright (c) 2021-2026 Dave Bernazzani (wavemotion-dave)
+//
+// Copying and distribution of this emulator, its source code and associated 
+// readme files, with or without modification, are permitted in any medium without 
+// royalty provided this copyright notice is used and both alekmaul and wavemotion-dave 
+// are thanked profusely.
+//
+// The a5200ds emulator is offered as-is, without any warranty.
+//
+// Please see the README.md file as it contains much useful info.
+// =====================================================================================
 #include <nds.h>
 #include <stdio.h>
 
@@ -7,7 +19,7 @@
 #include "pdev_tbg0.h"
 #include "pdev_bg0.h"
 
-volatile u16 vusCptVBL;
+volatile uint16_t vusCptVBL;
 
 void vblankIntro() 
 {
@@ -38,11 +50,11 @@ void intro_logo(void) {
   // Show portabledev
   decompress(pdev_tbg0Tiles, bgGetGfxPtr(bg1), LZ77Vram);
   decompress(pdev_tbg0Map, (void*) bgGetMapPtr(bg1), LZ77Vram);
-  dmaCopy((void *) pdev_tbg0Pal,(u16*) BG_PALETTE,256*2);
+  dmaCopy((void *) pdev_tbg0Pal,(uint16_t*) BG_PALETTE,256*2);
 
   decompress(pdev_bg0Tiles, bgGetGfxPtr(bg1s), LZ77Vram);
   decompress(pdev_bg0Map, (void*) bgGetMapPtr(bg1s), LZ77Vram);
-  dmaCopy((void *) pdev_bg0Pal,(u16*) BG_PALETTE_SUB,256*2);
+  dmaCopy((void *) pdev_bg0Pal,(uint16_t*) BG_PALETTE_SUB,256*2);
 
   FadeToColor(0,BLEND_FADE_BLACK | BLEND_SRC_BG0 | BLEND_DST_BG0,3,0,3);
 
